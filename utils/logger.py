@@ -186,12 +186,12 @@ class OperationLogger:
     
     def update(self, message: str):
         """Log an update during the operation"""
-        if self.operation_name:
+        if self.operation_name and self.start_time:
             elapsed = datetime.now().timestamp() - self.start_time
             self.logger.info(f"OPERATION UPDATE - {self.operation_name} ({elapsed:.1f}s): {message}")
     
     def checkpoint(self, checkpoint_name: str):
         """Log a checkpoint during the operation"""
-        if self.operation_name:
+        if self.operation_name and self.start_time:
             elapsed = datetime.now().timestamp() - self.start_time
             self.logger.info(f"CHECKPOINT - {self.operation_name}.{checkpoint_name}: {elapsed:.2f}s")

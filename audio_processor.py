@@ -54,20 +54,20 @@ class AudioProcessor:
             }
             
             # 1. Tempo and beat tracking
-            tempo_info = self._analyze_tempo_and_beats(y, sr)
+            tempo_info = self._analyze_tempo_and_beats(y, int(sr))
             analysis.update(tempo_info)
             
             # 2. Key detection (if enabled)
             if self.config.ENABLE_KEY_DETECTION:
-                key_info = self._analyze_key(y, sr)
+                key_info = self._analyze_key(y, int(sr))
                 analysis.update(key_info)
             
             # 3. Spectral features
-            spectral_info = self._analyze_spectral_features(y, sr)
+            spectral_info = self._analyze_spectral_features(y, int(sr))
             analysis.update(spectral_info)
             
             # 4. Rhythm analysis
-            rhythm_info = self._analyze_rhythm_patterns(y, sr)
+            rhythm_info = self._analyze_rhythm_patterns(y, int(sr))
             analysis.update(rhythm_info)
             
             self.logger.info(f"Analysis complete - Tempo: {analysis.get('tempo', 0):.1f} BPM, "
@@ -120,7 +120,7 @@ class AudioProcessor:
                 'beat_times': beat_times.tolist(),
                 'beat_count': len(beat_times),
                 'avg_beat_interval': float(avg_beat_interval),
-                'beat_consistency': float(max(0, min(1, beat_consistency))),
+                'beat_consistency': float(max(0.0, min(1.0, beat_consistency))),
                 'onset_strength': onset_env.tolist(),
                 **downbeat_info
             }
@@ -432,7 +432,7 @@ class AudioProcessor:
             last_third = np.mean(samples[2*third:] ** 2)
             
             # Snare if middle portion is strongest
-            return middle_third > max(first_third, last_third) * 1.5
+            return bool(middle_third > max(float(first_third), float(last_third)) * 1.5)
             
         except:
             return False
