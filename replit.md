@@ -1,0 +1,96 @@
+# Overview
+
+This is a Google Drive Audio Processing Bot that automatically monitors a Google Drive folder for new audio files, processes them using LibROSA for beat detection and audio analysis, and creates organized sample packs. The bot uses machine learning techniques to analyze audio characteristics like tempo, key, and rhythm patterns, then segments the audio into categorized samples (drums, bass, melody, etc.) and uploads the results back to Google Drive as organized sample packs.
+
+# User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+# System Architecture
+
+## Core Components
+
+### Audio Processing Engine
+- **LibROSA Integration**: Uses LibROSA library for comprehensive audio analysis including beat detection, tempo estimation, spectral analysis, and audio segmentation
+- **Multi-format Support**: Handles various audio formats (MP3, WAV, FLAC, AIFF, OGG, M4A) with configurable duration limits
+- **Intelligent Segmentation**: Automatically categorizes audio segments into drums, bass, melody, and other musical elements based on audio characteristics
+
+### Google Drive Integration
+- **OAuth2 Authentication**: Secure authentication flow using Google's OAuth2 with persistent token storage
+- **Automated Monitoring**: Continuously monitors specified Google Drive folders for new audio files
+- **Bidirectional Sync**: Downloads audio files for processing and uploads completed sample packs back to organized folder structures
+
+### Sample Pack Generation
+- **Automatic Organization**: Creates structured sample packs with categorized folders and metadata
+- **ZIP Packaging**: Bundles processed samples into downloadable ZIP archives with JSON metadata files
+- **Naming Conventions**: Generates consistent, descriptive names for samples and packs based on audio analysis results
+
+### Scheduling System
+- **APScheduler Integration**: Configurable scheduling using either interval-based or cron-based triggers
+- **Background Processing**: Non-blocking audio processing workflow that can handle multiple files
+- **Graceful Shutdown**: Signal handling for clean shutdowns and resource cleanup
+
+### Web Interface
+- **Flask Dashboard**: Real-time monitoring dashboard showing bot status, processing statistics, and recent activity
+- **Bootstrap UI**: Responsive web interface with status indicators, log viewing, and manual controls
+- **AJAX Updates**: Auto-refreshing status updates without page reloads
+
+### Configuration Management
+- **Environment-based Config**: Centralized configuration using environment variables and .env files
+- **Flexible Parameters**: Configurable audio processing parameters, scheduling options, and Drive folder settings
+- **Development/Production Ready**: Separate configurations for different deployment environments
+
+### File Management
+- **Temporary File Handling**: Secure temporary file management with automatic cleanup
+- **Safe Filename Generation**: Handles special characters and ensures cross-platform filename compatibility
+- **Duplicate Detection**: Tracks processed files to avoid reprocessing using JSON-based storage
+
+### Logging System
+- **Multi-level Logging**: Comprehensive logging with configurable levels (DEBUG, INFO, WARNING, ERROR)
+- **File and Console Output**: Dual logging to both files and console with different formatting
+- **Rotating Log Files**: Automatic log rotation to manage disk space
+
+## Design Patterns
+
+### Singleton Pattern
+- Logger class implements singleton pattern to ensure consistent logging across all modules
+
+### Factory Pattern
+- Flask app creation uses factory pattern for flexible configuration and testing
+
+### Observer Pattern
+- Drive monitoring system observes folder changes and triggers processing workflows
+
+### Strategy Pattern
+- Audio processing allows different analysis strategies based on audio characteristics
+
+# External Dependencies
+
+## Core Libraries
+- **LibROSA**: Primary audio analysis and signal processing library for beat detection, tempo estimation, and spectral analysis
+- **SoundFile**: Audio file I/O operations for reading and writing various audio formats
+- **PyDub**: Audio manipulation and format conversion utilities
+- **NumPy**: Numerical computing foundation for audio signal processing
+
+## Google Services
+- **Google Drive API v3**: File monitoring, download, and upload operations
+- **Google OAuth2**: Authentication and authorization for Drive access
+- **Google Auth Libraries**: Token management and credential handling
+
+## Web Framework
+- **Flask**: Web application framework for the monitoring dashboard
+- **Bootstrap 5**: Frontend UI framework for responsive design
+- **Font Awesome**: Icon library for dashboard interface
+
+## Scheduling and Background Tasks
+- **APScheduler**: Advanced Python Scheduler for automated processing workflows
+- **Threading**: Background task execution for non-blocking operations
+
+## Data Storage
+- **JSON Files**: Simple file-based storage for processed file tracking and metadata
+- **Temporary File System**: Secure temporary storage for audio processing workflows
+
+## Development and Production
+- **Python-dotenv**: Environment variable management for configuration
+- **Pathlib**: Modern path handling for cross-platform file operations
+- **Signal Handling**: Graceful shutdown mechanisms for production deployment

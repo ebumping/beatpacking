@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Audio Processing Bot - Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                <i class="fas fa-music me-2"></i>Audio Processing Bot
+            </a>
+            <div class="navbar-nav ms-auto">
+                <a class="nav-link" href="#" onclick="refreshDashboard()">
+                    <i class="fas fa-sync-alt me-1"></i>Refresh
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <!-- Alert for errors -->
+        {% if error %}
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <i class="fas fa-exclamation-triangle me-2"></i>{{ error }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endif %}
+
+        <!-- Status Cards -->
+        <div class="row mb-4">
+            <div class="col-md-3 mb-3">
+                <div class="card status-card">
+                    <div class="card-body text-center">
+                        <div class="status-icon">
+                            <i class="fas fa-robot fa-2x" id="bot-status-icon"></i>
+                        </div>
+                        <h5 class="card-title mt-2">Bot Status</h5>
+                        <p class="card-text">
+                            <span id="bot-status-text" class="badge">Loading...</span>
+                        </p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-3 mb-3">
+                <div class="card status-card">
+                    <div class="card-body text-center">
+                        <div class="status-icon">
+                            <i class="fas fa-file-audio fa-2x text-primary"></i>
+                        </div>
+                        <h5 class="card-title mt-2">Files Processed</h5>
+                        <p class="card-text">
+                            <span id="files-processed-count" class="h4 text-primary">{{ processed_count or 0 }}</span>
+                        </p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-3 mb-3">
+                <div class="card status-card">
+                    <div class="card-body text-center">
+                        <div class="status-icon">
+                            <i class="fas fa-clock fa-2x text-info"></i>
+                        </div>
+                        <h5 class="card-title mt-2">Last Run</h5>
+                        <p class="card-text">
+                            <small id="last-run-time" class="text-muted">Never</small>
+                        </p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-3 mb-3">
+                <div class="card status-card">
+                    <div class="card-body text-center">
+                        <div class="status-icon">
+                            <i class="fas fa-calendar-alt fa-2x text-warning"></i>
+                        </div>
+                        <h5 class="card-title mt-2">Next Run</h5>
+                        <p class="card-text">
+                            <small id="next-run-time" class="text-muted">Unknown</small>
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-cogs me-2"></i>Actions</h5>
+                    </div>
+                    <div class="card-body">
+                        <button id="trigger-processing" class="btn btn-primary btn-lg me-3" onclick="triggerProcessing()">
+                            <i class="fas fa-play me-2"></i>Run Processing Now
+                        </button>
+                        <button class="btn btn-info me-3" onclick="viewLogs()">
+                            <i class="fas fa-file-alt me-2"></i>View Logs
+                        </button>
+                        <button class="btn btn-secondary me-3" onclick="viewProcessedFiles()">
+                            <i class="fas fa-history me-2"></i>Processed Files
+                        </button>
+                        <button class="btn btn-outline-secondary" onclick="viewSystemInfo()">
+                            <i class="fas fa-info-circle me-2"></i>System Info
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Configuration Summary -->
+        <div class="row mb-4">
+            <div class="col-md-6 mb-3">
+                <div class="card">
+                    <div class="card-header">
+                        <h6 class="mb-0"><i class="fas fa-cog me-2"></i>Schedule Configuration</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-sm-6">
+                                <strong>Schedule Type:</strong><br>
+                                <span class="badge bg-secondary">{{ config.SCHEDULE_TYPE }}</span>
+                            </div>
+                            <div class="col-sm-6">
+                                {% if config.SCHEDULE_TYPE == 'cron' %}
+                                <strong>Daily Time:</strong><br>
+                                <span>{{ '%02d:%02d'|format(config.SCHEDULE_HOUR, config.SCHEDULE_MINUTE) }}</span>
+                                {% else %}
+                                <strong>Interval:</strong><br>
+                                <span>{{ config.SCHEDULE_INTERVAL_HOURS }} hours</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6 mb-3">
+                <div class="card">
+                    <div class="card-header">
+                        <h6 class="mb-0"><i class="fas fa-music me-2"></i>Audio Configuration</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-sm-6">
+                                <strong>Formats:</strong><br>
+                                <small>{{ config.SUPPORTED_AUDIO_FORMATS|join(', ') }}</small>
+                            </div>
+                            <div class="col-sm-6">
+                                <strong>Duration Range:</strong><br>
+                                <small>{{ config.MIN_AUDIO_DURATION_SECONDS }}s - {{ config.MAX_AUDIO_DURATION_SECONDS }}s</small>
+                            </div>
+                        </div>
+                        <div class="row mt-2">
+                            <div class="col-sm-6">
+                                <strong>Pack Format:</strong><br>
+                                <span class="badge bg-info">{{ config.PACK_FORMAT.upper() }}</span>
+                            </div>
+                            <div class="col-sm-6">
+                                <strong>Sample Format:</strong><br>
+                                <span class="badge bg-info">{{ config.SAMPLE_FORMAT.upper() }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Activity -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0"><i class="fas fa-list me-2"></i>Recent Activity</h6>
+                        <button class="btn btn-sm btn-outline-primary" onclick="refreshLogs()">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="recent-logs" class="log-container" style="max-height: 400px; overflow-y: auto;">
+                            {% if recent_logs %}
+                                {% for log in recent_logs[-10:] %}
+                                <div class="log-entry mb-2">
+                                    <small class="text-muted">{{ log.timestamp }}</small>
+                                    <span class="badge bg-{{ 'danger' if log.level == 'ERROR' else 'warning' if log.level == 'WARNING' else 'info' if log.level == 'INFO' else 'secondary' }}">
+                                        {{ log.level }}
+                                    </span>
+                                    <span class="log-message">{{ log.message }}</span>
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <div class="text-center text-muted py-4">
+                                    <i class="fas fa-inbox fa-2x mb-2"></i><br>
+                                    No recent activity
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <!-- System Info Modal -->
+    <div class="modal fade" id="systemInfoModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-info-circle me-2"></i>System Information</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="system-info-content">
+                    <div class="text-center">
+                        <div class="spinner-border" role="status"></div>
+                        <p class="mt-2">Loading system information...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Processing Modal -->
+    <div class="modal fade" id="processingModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-cog fa-spin me-2"></i>Processing Audio Files</h5>
+                </div>
+                <div class="modal-body">
+                    <div class="text-center">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p class="mt-3">Processing audio files... This may take several minutes.</p>
+                        <p class="text-muted">Please do not close this window.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    
+    <script>
+        // Initialize dashboard when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            updateStatus();
+            // Auto-refresh status every 30 seconds
+            setInterval(updateStatus, 30000);
+        });
+    </script>
+</body>
+</html>

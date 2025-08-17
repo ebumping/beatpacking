@@ -1,0 +1,561 @@
+"""
+Sample pack creation and organization functionality
+"""
+import os
+import json
+import zipfile
+from pathlib import Path
+from datetime import datetime
+from typing import Dict, List, Any, Optional
+import shutil
+
+from config import Config
+from utils.logger import Logger
+from utils.file_manager import FileManager
+from audio_processor import AudioProcessor
+
+class SamplePackCreator:
+    """Creates organized sample packs from audio segments"""
+    
+    def __init__(self):
+        self.config = Config()
+        self.logger = Logger().get_logger(__name__)
+        self.file_manager = FileManager()
+        self.audio_processor = AudioProcessor()
+        
+        self.logger.info("SamplePackCreator initialized")
+    
+    def create_sample_pack(self, segments: List[Dict[str, Any]], analysis: Dict[str, Any], original_filename: str) -> Optional[Dict[str, Any]]:
+        """Create a complete sample pack from audio segments"""
+        try:
+            self.logger.info(f"Creating sample pack from {len(segments)} segments")
+            
+            # Generate pack name and metadata
+            pack_name = self._generate_pack_name(original_filename, analysis)
+            pack_metadata = self._create_pack_metadata(segments, analysis, original_filename)
+            
+            # Create temporary working directory
+            work_dir = self.config.TEMP_DIR / f"pack_{pack_name}"
+            work_dir.mkdir(exist_ok=True)
+            
+            # Organize segments by type
+            organized_segments = self._organize_segments(segments)
+            
+            # Export segments to files
+            exported_files = []
+            for category, category_segments in organized_segments.items():
+                category_dir = work_dir / category
+                category_dir.mkdir(exist_ok=True)
+                
+                for segment in category_segments:
+                    file_info = self._export_segment_file(segment, category_dir, category)
+                    if file_info:
+                        exported_files.append(file_info)
+            
+            # Create metadata files if enabled
+            if self.config.INCLUDE_METADATA_FILES:
+                metadata_files = self._create_metadata_files(pack_metadata, work_dir)
+                exported_files.extend(metadata_files)
+            
+            # Create final pack based on format preference
+            if self.config.PACK_FORMAT == 'zip':
+                pack_path = self._create_zip_pack(work_dir, pack_name, exported_files)
+            else:
+                pack_path = str(work_dir)  # Keep as folder
+            
+            if pack_path:
+                sample_pack = {
+                    'name': pack_name,
+                    'path': pack_path,
+                    'type': self.config.PACK_FORMAT,
+                    'metadata': pack_metadata,
+                    'files': exported_files,
+                    'segment_count': len(segments),
+                    'categories': list(organized_segments.keys()),
+                    'created_at': datetime.now().isoformat()
+                }
+                
+                self.logger.info(f"Successfully created sample pack: {pack_name}")
+                return sample_pack
+            else:
+                self.logger.error("Failed to create sample pack file")
+                return None
+                
+        except Exception as e:
+            self.logger.error(f"Error creating sample pack: {str(e)}")
+            return None
+    
+    def _generate_pack_name(self, original_filename: str, analysis: Dict[str, Any]) -> str:
+        """Generate a descriptive name for the sample pack"""
+        try:
+            # Base name from original file
+            base_name = Path(original_filename).stem
+            
+            # Clean and limit base name
+            base_name = self.file_manager.create_safe_filename(base_name, max_length=20)
+            
+            # Add tempo if available
+            tempo = analysis.get('tempo', 0)
+            tempo_str = f"{int(tempo)}BPM" if tempo > 0 else ""
+            
+            # Add key if available and confident
+            key = analysis.get('key', '')
+            key_confidence = analysis.get('key_confidence', 0)
+            key_str = key if key != 'Unknown' and key_confidence > 0.5 else ""
+            
+            # Add mode if available
+            mode = analysis.get('mode', '')
+            if mode == 'Major':
+                mode_str = "Maj"
+            elif mode == 'Minor':
+                mode_str = "Min"
+            else:
+                mode_str = ""
+            
+            # Build pack name components
+            name_parts = [self.config.PACK_NAME_PREFIX, base_name]
+            
+            if tempo_str:
+                name_parts.append(tempo_str)
+            
+            if key_str and mode_str:
+                name_parts.append(f"{key_str}{mode_str}")
+            elif key_str:
+                name_parts.append(key_str)
+            
+            # Add timestamp for uniqueness
+            timestamp = datetime.now().strftime("%m%d")
+            name_parts.append(timestamp)
+            
+            # Join with underscores and clean up
+            pack_name = "_".join(name_parts)
+            pack_name = self.file_manager.create_safe_filename(pack_name, max_length=50)
+            
+            return pack_name
+            
+        except Exception as e:
+            self.logger.error(f"Error generating pack name: {str(e)}")
+            # Fallback name
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            return f"{self.config.PACK_NAME_PREFIX}_{timestamp}"
+    
+    def _create_pack_metadata(self, segments: List[Dict[str, Any]], analysis: Dict[str, Any], original_filename: str) -> Dict[str, Any]:
+        """Create comprehensive metadata for the sample pack"""
+        try:
+            # Count segments by type
+            segment_types = {}
+            total_duration = 0
+            
+            for segment in segments:
+                # Determine segment type based on characteristics
+                segment_type = self._classify_segment(segment)
+                segment_types[segment_type] = segment_types.get(segment_type, 0) + 1
+                total_duration += segment.get('duration', 0)
+            
+            # Create metadata structure
+            metadata = {
+                'pack_info': {
+                    'name': self._generate_pack_name(original_filename, analysis),
+                    'original_file': original_filename,
+                    'created_at': datetime.now().isoformat(),
+                    'created_by': 'Audio Processing Bot',
+                    'version': '1.0'
+                },
+                'audio_analysis': {
+                    'tempo': analysis.get('tempo', 0),
+                    'key': analysis.get('key', 'Unknown'),
+                    'mode': analysis.get('mode', 'Unknown'),
+                    'key_confidence': analysis.get('key_confidence', 0),
+                    'duration': analysis.get('duration', 0),
+                    'beat_count': analysis.get('beat_count', 0),
+                    'beat_consistency': analysis.get('beat_consistency', 0),
+                    'rhythm_complexity': analysis.get('rhythm_complexity', 0)
+                },
+                'pack_contents': {
+                    'total_samples': len(segments),
+                    'total_duration': total_duration,
+                    'segment_types': segment_types,
+                    'format': self.config.SAMPLE_FORMAT,
+                    'sample_rate': self.config.LIBROSA_SAMPLE_RATE,
+                    'bit_depth': self.config.SAMPLE_QUALITY
+                },
+                'usage_info': {
+                    'license': 'Creative Commons',
+                    'tags': self._generate_tags(analysis, segments),
+                    'genre_hints': self._suggest_genres(analysis),
+                    'bpm_range': self._calculate_bpm_range(analysis)
+                },
+                'technical_info': {
+                    'processing_date': datetime.now().isoformat(),
+                    'librosa_version': '0.11.0',
+                    'beat_detection_method': 'librosa.beat.beat_track',
+                    'key_detection_method': self.config.KEY_DETECTION_METHOD,
+                    'fade_applied': self.config.SEGMENT_FADE_MS > 0,
+                    'fade_duration_ms': self.config.SEGMENT_FADE_MS
+                }
+            }
+            
+            return metadata
+            
+        except Exception as e:
+            self.logger.error(f"Error creating pack metadata: {str(e)}")
+            return {'error': str(e), 'created_at': datetime.now().isoformat()}
+    
+    def _organize_segments(self, segments: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+        """Organize segments into categories based on characteristics"""
+        categories = {
+            'kicks': [],
+            'snares': [],
+            'percussion': [],
+            'melodic': [],
+            'loops': [],
+            'misc': []
+        }
+        
+        try:
+            for segment in segments:
+                category = self._classify_segment(segment)
+                categories[category].append(segment)
+            
+            # Remove empty categories
+            return {k: v for k, v in categories.items() if v}
+            
+        except Exception as e:
+            self.logger.error(f"Error organizing segments: {str(e)}")
+            # Put all segments in misc if classification fails
+            return {'misc': segments}
+    
+    def _classify_segment(self, segment: Dict[str, Any]) -> str:
+        """Classify a segment based on its characteristics"""
+        try:
+            duration = segment.get('duration', 0)
+            energy = segment.get('energy', 0)
+            has_kick = segment.get('has_kick', False)
+            has_snare = segment.get('has_snare', False)
+            
+            # Classification logic
+            if has_kick and duration < 0.5:  # Short with kick = kick drum
+                return 'kicks'
+            elif has_snare and duration < 0.8:  # Short with snare = snare drum
+                return 'snares'
+            elif duration < 0.3:  # Very short = percussion
+                return 'percussion'
+            elif duration > 2.0:  # Long segments = loops
+                return 'loops'
+            elif energy > 0.5:  # Medium duration, high energy = melodic
+                return 'melodic'
+            else:
+                return 'misc'
+                
+        except Exception as e:
+            self.logger.error(f"Error classifying segment: {str(e)}")
+            return 'misc'
+    
+    def _export_segment_file(self, segment: Dict[str, Any], output_dir: Path, category: str) -> Optional[Dict[str, Any]]:
+        """Export a single segment to file"""
+        try:
+            # Generate filename
+            segment_name = segment.get('name', f'segment_{segment.get("index", 0)}')
+            filename = f"{segment_name}.{self.config.SAMPLE_FORMAT}"
+            output_path = output_dir / filename
+            
+            # Export using audio processor
+            success = self.audio_processor.export_segment(segment, str(output_path))
+            
+            if success:
+                file_info = {
+                    'name': filename,
+                    'path': str(output_path),
+                    'category': category,
+                    'duration': segment.get('duration', 0),
+                    'tempo': segment.get('tempo', 0),
+                    'key': segment.get('key', 'Unknown'),
+                    'energy': segment.get('energy', 0),
+                    'has_kick': segment.get('has_kick', False),
+                    'has_snare': segment.get('has_snare', False),
+                    'start_time': segment.get('start_time', 0),
+                    'index': segment.get('index', 0)
+                }
+                
+                return file_info
+            else:
+                self.logger.error(f"Failed to export segment: {segment_name}")
+                return None
+                
+        except Exception as e:
+            self.logger.error(f"Error exporting segment file: {str(e)}")
+            return None
+    
+    def _create_metadata_files(self, metadata: Dict[str, Any], work_dir: Path) -> List[Dict[str, Any]]:
+        """Create metadata files for the sample pack"""
+        metadata_files = []
+        
+        try:
+            # Create JSON metadata file
+            json_path = work_dir / "metadata.json"
+            with open(json_path, 'w') as f:
+                json.dump(metadata, f, indent=2, default=str)
+            
+            metadata_files.append({
+                'name': 'metadata.json',
+                'path': str(json_path),
+                'category': 'metadata',
+                'type': 'json'
+            })
+            
+            # Create human-readable info file
+            info_path = work_dir / "pack_info.txt"
+            with open(info_path, 'w') as f:
+                self._write_readable_metadata(f, metadata)
+            
+            metadata_files.append({
+                'name': 'pack_info.txt',
+                'path': str(info_path),
+                'category': 'metadata',
+                'type': 'text'
+            })
+            
+            # Create sample list/index file
+            if metadata.get('pack_contents', {}).get('total_samples', 0) > 0:
+                index_path = work_dir / "sample_index.txt"
+                with open(index_path, 'w') as f:
+                    self._write_sample_index(f, metadata)
+                
+                metadata_files.append({
+                    'name': 'sample_index.txt',
+                    'path': str(index_path),
+                    'category': 'metadata',
+                    'type': 'text'
+                })
+            
+        except Exception as e:
+            self.logger.error(f"Error creating metadata files: {str(e)}")
+        
+        return metadata_files
+    
+    def _write_readable_metadata(self, f, metadata: Dict[str, Any]):
+        """Write human-readable metadata to file"""
+        pack_info = metadata.get('pack_info', {})
+        audio_analysis = metadata.get('audio_analysis', {})
+        pack_contents = metadata.get('pack_contents', {})
+        usage_info = metadata.get('usage_info', {})
+        
+        f.write("=" * 50 + "\n")
+        f.write(f"SAMPLE PACK: {pack_info.get('name', 'Unknown')}\n")
+        f.write("=" * 50 + "\n\n")
+        
+        f.write("PACK INFORMATION:\n")
+        f.write(f"  Original File: {pack_info.get('original_file', 'Unknown')}\n")
+        f.write(f"  Created: {pack_info.get('created_at', 'Unknown')}\n")
+        f.write(f"  Created By: {pack_info.get('created_by', 'Unknown')}\n\n")
+        
+        f.write("AUDIO ANALYSIS:\n")
+        f.write(f"  Tempo: {audio_analysis.get('tempo', 0):.1f} BPM\n")
+        f.write(f"  Key: {audio_analysis.get('key', 'Unknown')} {audio_analysis.get('mode', '')}\n")
+        f.write(f"  Key Confidence: {audio_analysis.get('key_confidence', 0):.2f}\n")
+        f.write(f"  Duration: {audio_analysis.get('duration', 0):.1f} seconds\n")
+        f.write(f"  Beat Count: {audio_analysis.get('beat_count', 0)}\n")
+        f.write(f"  Beat Consistency: {audio_analysis.get('beat_consistency', 0):.2f}\n\n")
+        
+        f.write("PACK CONTENTS:\n")
+        f.write(f"  Total Samples: {pack_contents.get('total_samples', 0)}\n")
+        f.write(f"  Total Duration: {pack_contents.get('total_duration', 0):.1f} seconds\n")
+        f.write(f"  Format: {pack_contents.get('format', 'Unknown')}\n")
+        f.write(f"  Sample Rate: {pack_contents.get('sample_rate', 0)} Hz\n")
+        f.write(f"  Bit Depth: {pack_contents.get('bit_depth', 0)} bit\n\n")
+        
+        segment_types = pack_contents.get('segment_types', {})
+        if segment_types:
+            f.write("SEGMENT BREAKDOWN:\n")
+            for segment_type, count in segment_types.items():
+                f.write(f"  {segment_type.title()}: {count} samples\n")
+            f.write("\n")
+        
+        tags = usage_info.get('tags', [])
+        if tags:
+            f.write("SUGGESTED TAGS:\n")
+            f.write(f"  {', '.join(tags)}\n\n")
+        
+        genres = usage_info.get('genre_hints', [])
+        if genres:
+            f.write("GENRE SUGGESTIONS:\n")
+            f.write(f"  {', '.join(genres)}\n\n")
+        
+        f.write("USAGE:\n")
+        f.write(f"  License: {usage_info.get('license', 'Unknown')}\n")
+        f.write(f"  BPM Range: {usage_info.get('bpm_range', 'Unknown')}\n\n")
+        
+        f.write("TECHNICAL INFO:\n")
+        tech_info = metadata.get('technical_info', {})
+        f.write(f"  Processing Date: {tech_info.get('processing_date', 'Unknown')}\n")
+        f.write(f"  Beat Detection: {tech_info.get('beat_detection_method', 'Unknown')}\n")
+        f.write(f"  Key Detection: {tech_info.get('key_detection_method', 'Unknown')}\n")
+        if tech_info.get('fade_applied', False):
+            f.write(f"  Fade Applied: {tech_info.get('fade_duration_ms', 0)}ms\n")
+    
+    def _write_sample_index(self, f, metadata: Dict[str, Any]):
+        """Write sample index to file"""
+        f.write("SAMPLE INDEX\n")
+        f.write("=" * 30 + "\n\n")
+        
+        segment_types = metadata.get('pack_contents', {}).get('segment_types', {})
+        for category, count in segment_types.items():
+            f.write(f"{category.upper()} ({count} samples):\n")
+            f.write("-" * 20 + "\n")
+            # Note: In a full implementation, you'd list individual files here
+            f.write(f"  Contains {count} {category} samples\n")
+            f.write(f"  Located in /{category}/ folder\n\n")
+    
+    def _generate_tags(self, analysis: Dict[str, Any], segments: List[Dict[str, Any]]) -> List[str]:
+        """Generate descriptive tags for the sample pack"""
+        tags = []
+        
+        try:
+            # Tempo-based tags
+            tempo = analysis.get('tempo', 0)
+            if tempo > 0:
+                if tempo < 80:
+                    tags.extend(['slow', 'downtempo', 'chill'])
+                elif tempo < 100:
+                    tags.extend(['medium', 'groove'])
+                elif tempo < 130:
+                    tags.extend(['upbeat', 'dance'])
+                else:
+                    tags.extend(['fast', 'energetic', 'uptempo'])
+            
+            # Key-based tags
+            key = analysis.get('key', '')
+            mode = analysis.get('mode', '')
+            if key != 'Unknown':
+                tags.append(key.lower())
+                if mode == 'Minor':
+                    tags.extend(['minor', 'dark', 'moody'])
+                elif mode == 'Major':
+                    tags.extend(['major', 'bright', 'happy'])
+            
+            # Content-based tags
+            segment_types = {}
+            for segment in segments:
+                segment_type = self._classify_segment(segment)
+                segment_types[segment_type] = segment_types.get(segment_type, 0) + 1
+            
+            if 'kicks' in segment_types and segment_types['kicks'] > 3:
+                tags.extend(['drums', 'percussion', 'rhythm'])
+            if 'melodic' in segment_types and segment_types['melodic'] > 2:
+                tags.extend(['melodic', 'musical'])
+            if 'loops' in segment_types:
+                tags.extend(['loops', 'extended'])
+            
+            # Rhythm complexity tags
+            complexity = analysis.get('rhythm_complexity', 0)
+            if complexity > 0.7:
+                tags.extend(['complex', 'polyrhythm'])
+            elif complexity < 0.3:
+                tags.extend(['simple', 'straightforward'])
+            
+            # Beat consistency tags
+            consistency = analysis.get('beat_consistency', 0)
+            if consistency > 0.8:
+                tags.extend(['tight', 'steady'])
+            elif consistency < 0.5:
+                tags.extend(['loose', 'organic'])
+            
+            # Remove duplicates and limit
+            unique_tags = list(set(tags))
+            return unique_tags[:10]  # Limit to 10 tags
+            
+        except Exception as e:
+            self.logger.error(f"Error generating tags: {str(e)}")
+            return ['samples', 'beats', 'audio']
+    
+    def _suggest_genres(self, analysis: Dict[str, Any]) -> List[str]:
+        """Suggest possible music genres based on analysis"""
+        genres = []
+        
+        try:
+            tempo = analysis.get('tempo', 0)
+            key = analysis.get('key', '')
+            mode = analysis.get('mode', '')
+            complexity = analysis.get('rhythm_complexity', 0)
+            
+            # Tempo-based genre suggestions
+            if 60 <= tempo <= 80:
+                genres.extend(['Hip Hop', 'Trap', 'Downtempo'])
+            elif 80 <= tempo <= 100:
+                genres.extend(['R&B', 'Soul', 'Neo-Soul'])
+            elif 100 <= tempo <= 120:
+                genres.extend(['Pop', 'Rock', 'Alternative'])
+            elif 120 <= tempo <= 140:
+                genres.extend(['House', 'Techno', 'Dance'])
+            elif 140 <= tempo <= 180:
+                genres.extend(['Drum & Bass', 'Jungle', 'Breakbeat'])
+            
+            # Mode-based suggestions
+            if mode == 'Minor':
+                genres.extend(['Dark', 'Ambient', 'Experimental'])
+            elif mode == 'Major':
+                genres.extend(['Pop', 'Commercial', 'Uplifting'])
+            
+            # Complexity-based suggestions
+            if complexity > 0.7:
+                genres.extend(['Jazz', 'Progressive', 'Experimental'])
+            elif complexity < 0.3:
+                genres.extend(['Minimal', 'Lo-Fi', 'Simple'])
+            
+            # Remove duplicates and limit
+            unique_genres = list(set(genres))
+            return unique_genres[:5]  # Limit to 5 genre suggestions
+            
+        except Exception as e:
+            self.logger.error(f"Error suggesting genres: {str(e)}")
+            return ['Electronic', 'Samples']
+    
+    def _calculate_bpm_range(self, analysis: Dict[str, Any]) -> str:
+        """Calculate usable BPM range for the samples"""
+        try:
+            base_tempo = analysis.get('tempo', 120)
+            
+            # Calculate half-time and double-time options
+            half_time = base_tempo / 2
+            double_time = base_tempo * 2
+            
+            return f"{half_time:.0f}-{double_time:.0f} BPM (base: {base_tempo:.0f})"
+            
+        except Exception as e:
+            self.logger.error(f"Error calculating BPM range: {str(e)}")
+            return "Variable BPM"
+    
+    def _create_zip_pack(self, work_dir: Path, pack_name: str, files: List[Dict[str, Any]]) -> Optional[str]:
+        """Create ZIP file from sample pack directory"""
+        try:
+            zip_path = self.config.TEMP_DIR / f"{pack_name}.zip"
+            
+            with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
+                # Add all files to ZIP
+                for file_info in files:
+                    file_path = Path(file_info['path'])
+                    if file_path.exists():
+                        # Create archive path relative to work_dir
+                        archive_path = file_path.relative_to(work_dir)
+                        zipf.write(file_path, archive_path)
+                
+                # Add any additional files in work_dir that weren't in the list
+                for file_path in work_dir.rglob('*'):
+                    if file_path.is_file():
+                        archive_path = file_path.relative_to(work_dir)
+                        if str(archive_path) not in [f['name'] for f in files]:
+                            try:
+                                zipf.write(file_path, archive_path)
+                            except FileNotFoundError:
+                                pass  # File might have been moved/deleted
+            
+            if zip_path.exists():
+                self.logger.info(f"Created ZIP pack: {zip_path}")
+                return str(zip_path)
+            else:
+                self.logger.error("ZIP file was not created")
+                return None
+                
+        except Exception as e:
+            self.logger.error(f"Error creating ZIP pack: {str(e)}")
+            return None

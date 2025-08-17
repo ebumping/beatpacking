@@ -1,0 +1,482 @@
+"""
+Google Drive monitoring and file management functionality
+"""
+import os
+import json
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import List, Dict, Optional, Any
+import io
+import zipfile
+
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
+from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
+from googleapiclient.http import MediaIoBaseDownload, MediaFileUpload
+
+from config import Config
+from utils.logger import Logger
+from utils.file_manager import FileManager
+
+class DriveMonitor:
+    """Handles Google Drive operations for the audio processing bot"""
+    
+    SCOPES = ['https://www.googleapis.com/auth/drive']
+    
+    def __init__(self):
+        self.config = Config()
+        self.logger = Logger().get_logger(__name__)
+        self.file_manager = FileManager()
+        self.service = None
+        self.packs_folder_id = None
+        
+        # Initialize Google Drive service (gracefully handle auth failures)
+        try:
+            self._authenticate()
+            self._ensure_packs_folder()
+        except Exception as e:
+            self.logger.warning(f"Google Drive authentication failed: {str(e)}")
+            self.logger.info("Running in demo mode without Google Drive access")
+            self.service = None
+            self.packs_folder_id = None
+        
+        self.logger.info("DriveMonitor initialized")
+    
+    def _authenticate(self):
+        """Authenticate with Google Drive API"""
+        try:
+            # Check if credentials file has real data
+            with open(self.config.GOOGLE_CREDENTIALS_FILE, 'r') as f:
+                creds_data = f.read()
+                if 'your-client-id' in creds_data:
+                    raise ValueError("Demo credentials detected - authentication skipped")
+            
+            creds = None
+            
+            # Load existing token
+            if os.path.exists(self.config.GOOGLE_TOKEN_FILE):
+                creds = Credentials.from_authorized_user_file(
+                    self.config.GOOGLE_TOKEN_FILE, 
+                    self.SCOPES
+                )
+            
+            # If there are no valid credentials available, let the user log in
+            if not creds or not creds.valid:
+                if creds and creds.expired and creds.refresh_token:
+                    self.logger.info("Refreshing expired Google Drive credentials")
+                    creds.refresh(Request())
+                else:
+                    self.logger.info("Authenticating with Google Drive...")
+                    flow = InstalledAppFlow.from_client_secrets_file(
+                        self.config.GOOGLE_CREDENTIALS_FILE, 
+                        self.SCOPES
+                    )
+                    creds = flow.run_local_server(port=0)
+                
+                # Save credentials for next run
+                with open(self.config.GOOGLE_TOKEN_FILE, 'w') as token:
+                    token.write(creds.to_json())
+            
+            # Build service
+            self.service = build('drive', 'v3', credentials=creds)
+            self.logger.info("Successfully authenticated with Google Drive")
+            
+        except Exception as e:
+            self.logger.error(f"Failed to authenticate with Google Drive: {str(e)}")
+            raise
+    
+    def _ensure_packs_folder(self):
+        """Ensure the packs folder exists and get its ID"""
+        try:
+            # Search for existing packs folder
+            folder_query = f"name='{self.config.PACKS_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder'"
+            
+            if self.config.DRIVE_FOLDER_ID:
+                # Search within specific parent folder
+                folder_query += f" and parents in '{self.config.DRIVE_FOLDER_ID}'"
+            
+            results = self.service.files().list(
+                q=folder_query,
+                fields='files(id, name, parents)'
+            ).execute()
+            
+            folders = results.get('files', []) if results else []
+            
+            if folders:
+                # Use existing folder
+                self.packs_folder_id = folders[0]['id']
+                self.logger.info(f"Found existing packs folder: {self.packs_folder_id}")
+            else:
+                # Create new packs folder
+                self.logger.info(f"Creating new packs folder: {self.config.PACKS_FOLDER_NAME}")
+                folder_metadata = {
+                    'name': self.config.PACKS_FOLDER_NAME,
+                    'mimeType': 'application/vnd.google-apps.folder'
+                }
+                
+                if self.config.DRIVE_FOLDER_ID:
+                    folder_metadata['parents'] = [self.config.DRIVE_FOLDER_ID]
+                
+                folder = self.service.files().create(
+                    body=folder_metadata,
+                    fields='id'
+                ).execute()
+                
+                self.packs_folder_id = folder.get('id')
+                self.logger.info(f"Created packs folder: {self.packs_folder_id}")
+                
+        except Exception as e:
+            self.logger.error(f"Error ensuring packs folder exists: {str(e)}")
+            raise
+    
+    def check_for_new_files(self) -> List[Dict[str, Any]]:
+        """Check Google Drive for new audio files to process"""
+        if not self.service:
+            self.logger.warning("Google Drive service not available - skipping file check")
+            return []
+            
+        try:
+            self.logger.info("Checking for new audio files in Google Drive...")
+            
+            # Get list of processed files
+            processed_files = self._load_processed_files()
+            processed_ids = set(processed_files.keys())
+            
+            # Build query for audio files
+            audio_extensions = "'" + "' or name contains '.".join(self.config.SUPPORTED_AUDIO_FORMATS) + "'"
+            query = f"(name contains '.{audio_extensions}') and trashed=false"
+            
+            # Limit to specific folder if configured
+            if self.config.DRIVE_FOLDER_ID:
+                query += f" and parents in '{self.config.DRIVE_FOLDER_ID}'"
+            
+            # Exclude packs folder
+            if self.packs_folder_id:
+                query += f" and parents not in '{self.packs_folder_id}'"
+            
+            # Get files
+            results = self.service.files().list(
+                q=query,
+                fields='files(id, name, modifiedTime, size, mimeType)',
+                orderBy='modifiedTime desc',
+                pageSize=50
+            ).execute()
+            
+            files = results.get('files', []) if results else []
+            new_files = []
+            
+            for file in files:
+                file_id = file['id']
+                file_name = file['name']
+                
+                # Skip if already processed
+                if file_id in processed_ids:
+                    continue
+                
+                # Validate file
+                if self._validate_audio_file(file):
+                    new_files.append(file)
+                    self.logger.info(f"Found new audio file: {file_name}")
+                else:
+                    self.logger.debug(f"Skipping invalid audio file: {file_name}")
+            
+            self.logger.info(f"Found {len(new_files)} new audio files to process")
+            return new_files
+            
+        except Exception as e:
+            self.logger.error(f"Error checking for new files: {str(e)}")
+            return []
+    
+    def _validate_audio_file(self, file: Dict[str, Any]) -> bool:
+        """Validate if audio file meets processing criteria"""
+        try:
+            file_name = file['name']
+            file_size = int(file.get('size', 0))
+            
+            # Check file extension
+            extension = Path(file_name).suffix.lower().lstrip('.')
+            if extension not in self.config.SUPPORTED_AUDIO_FORMATS:
+                return False
+            
+            # Check file size (rough duration estimate)
+            # Assume average of 1MB per minute for compressed audio
+            estimated_duration = file_size / (1024 * 1024) * 60
+            
+            if estimated_duration < self.config.MIN_AUDIO_DURATION_SECONDS:
+                self.logger.debug(f"File too short: {file_name} (~{estimated_duration:.1f}s)")
+                return False
+            
+            if estimated_duration > self.config.MAX_AUDIO_DURATION_SECONDS:
+                self.logger.debug(f"File too long: {file_name} (~{estimated_duration:.1f}s)")
+                return False
+            
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"Error validating file {file.get('name', 'unknown')}: {str(e)}")
+            return False
+    
+    def download_audio_file(self, file_id: str, file_name: str) -> Optional[str]:
+        """Download audio file from Google Drive"""
+        if not self.service:
+            self.logger.warning("Google Drive service not available - cannot download file")
+            return None
+            
+        try:
+            self.logger.info(f"Downloading file: {file_name}")
+            
+            # Create safe filename
+            safe_filename = self.file_manager.create_safe_filename(file_name)
+            local_path = self.config.TEMP_DIR / safe_filename
+            
+            # Download file
+            request = self.service.files().get_media(fileId=file_id)
+            
+            with open(local_path, 'wb') as fh:
+                downloader = MediaIoBaseDownload(fh, request)
+                done = False
+                
+                while done is False:
+                    status, done = downloader.next_chunk()
+                    if status:
+                        progress = int(status.progress() * 100)
+                        if progress % 20 == 0:  # Log every 20%
+                            self.logger.info(f"Download progress: {progress}%")
+            
+            # Verify download
+            if local_path.exists() and local_path.stat().st_size > 0:
+                self.logger.info(f"Successfully downloaded: {safe_filename}")
+                return str(local_path)
+            else:
+                self.logger.error(f"Downloaded file is empty or missing: {safe_filename}")
+                return None
+                
+        except Exception as e:
+            self.logger.error(f"Error downloading file {file_name}: {str(e)}")
+            return None
+    
+    def upload_sample_pack(self, sample_pack: Dict[str, Any]) -> bool:
+        """Upload sample pack to Google Drive packs folder"""
+        if not self.service:
+            self.logger.warning("Google Drive service not available - cannot upload sample pack")
+            return False
+            
+        try:
+            pack_name = sample_pack['name']
+            pack_path = sample_pack['path']
+            
+            self.logger.info(f"Uploading sample pack: {pack_name}")
+            
+            # Determine upload method based on pack format
+            if self.config.PACK_FORMAT == 'zip':
+                return self._upload_zip_pack(pack_path, pack_name)
+            else:
+                return self._upload_folder_pack(sample_pack)
+                
+        except Exception as e:
+            self.logger.error(f"Error uploading sample pack: {str(e)}")
+            return False
+    
+    def _upload_zip_pack(self, pack_path: str, pack_name: str) -> bool:
+        """Upload sample pack as ZIP file"""
+        try:
+            if not os.path.exists(pack_path):
+                self.logger.error(f"Pack file not found: {pack_path}")
+                return False
+            
+            # Upload ZIP file
+            media = MediaFileUpload(
+                pack_path,
+                mimetype='application/zip',
+                resumable=True
+            )
+            
+            file_metadata = {
+                'name': f"{pack_name}.zip",
+                'parents': [self.packs_folder_id]
+            }
+            
+            file = self.service.files().create(
+                body=file_metadata,
+                media_body=media,
+                fields='id'
+            ).execute()
+            
+            self.logger.info(f"Successfully uploaded ZIP pack: {pack_name}.zip (ID: {file.get('id')})")
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"Error uploading ZIP pack: {str(e)}")
+            return False
+    
+    def _upload_folder_pack(self, sample_pack: Dict[str, Any]) -> bool:
+        """Upload sample pack as folder structure"""
+        try:
+            # Create folder for sample pack
+            folder_metadata = {
+                'name': sample_pack['name'],
+                'mimeType': 'application/vnd.google-apps.folder',
+                'parents': [self.packs_folder_id]
+            }
+            
+            pack_folder = self.service.files().create(
+                body=folder_metadata,
+                fields='id'
+            ).execute()
+            
+            pack_folder_id = pack_folder.get('id')
+            self.logger.info(f"Created pack folder: {pack_folder_id}")
+            
+            # Upload individual files
+            files_uploaded = 0
+            for file_info in sample_pack['files']:
+                if self._upload_single_file(file_info, pack_folder_id):
+                    files_uploaded += 1
+            
+            self.logger.info(f"Uploaded {files_uploaded} files to pack folder")
+            return files_uploaded > 0
+            
+        except Exception as e:
+            self.logger.error(f"Error uploading folder pack: {str(e)}")
+            return False
+    
+    def _upload_single_file(self, file_info: Dict[str, Any], parent_folder_id: str) -> bool:
+        """Upload a single file to Google Drive"""
+        try:
+            file_path = file_info['path']
+            file_name = file_info['name']
+            
+            if not os.path.exists(file_path):
+                self.logger.error(f"File not found for upload: {file_path}")
+                return False
+            
+            # Determine MIME type based on extension
+            extension = Path(file_name).suffix.lower()
+            mime_type_map = {
+                '.wav': 'audio/wav',
+                '.mp3': 'audio/mpeg',
+                '.flac': 'audio/flac',
+                '.json': 'application/json',
+                '.txt': 'text/plain'
+            }
+            mime_type = mime_type_map.get(extension, 'application/octet-stream')
+            
+            # Upload file
+            media = MediaFileUpload(
+                file_path,
+                mimetype=mime_type,
+                resumable=True
+            )
+            
+            file_metadata = {
+                'name': file_name,
+                'parents': [parent_folder_id]
+            }
+            
+            file = self.service.files().create(
+                body=file_metadata,
+                media_body=media,
+                fields='id'
+            ).execute()
+            
+            self.logger.debug(f"Uploaded file: {file_name} (ID: {file.get('id')})")
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"Error uploading file {file_info.get('name', 'unknown')}: {str(e)}")
+            return False
+    
+    def mark_file_as_processed(self, file_id: str, file_name: str):
+        """Mark file as processed to avoid reprocessing"""
+        try:
+            processed_files = self._load_processed_files()
+            processed_files[file_id] = {
+                'name': file_name,
+                'processed_at': datetime.now().isoformat(),
+                'status': 'completed'
+            }
+            self._save_processed_files(processed_files)
+            
+            self.logger.info(f"Marked file as processed: {file_name}")
+            
+        except Exception as e:
+            self.logger.error(f"Error marking file as processed: {str(e)}")
+    
+    def _load_processed_files(self) -> Dict[str, Any]:
+        """Load list of processed files from storage"""
+        try:
+            if os.path.exists(self.config.PROCESSED_FILES_DB):
+                with open(self.config.PROCESSED_FILES_DB, 'r') as f:
+                    return json.load(f)
+            return {}
+        except Exception as e:
+            self.logger.error(f"Error loading processed files database: {str(e)}")
+            return {}
+    
+    def _save_processed_files(self, processed_files: Dict[str, Any]):
+        """Save list of processed files to storage"""
+        try:
+            with open(self.config.PROCESSED_FILES_DB, 'w') as f:
+                json.dump(processed_files, f, indent=2)
+        except Exception as e:
+            self.logger.error(f"Error saving processed files database: {str(e)}")
+    
+    def get_processed_files_count(self) -> int:
+        """Get count of processed files"""
+        processed_files = self._load_processed_files()
+        return len(processed_files)
+    
+    def get_last_run_time(self) -> Optional[datetime]:
+        """Get timestamp of last processing run"""
+        processed_files = self._load_processed_files()
+        if not processed_files:
+            return None
+        
+        # Find most recent processing time
+        most_recent = None
+        for file_info in processed_files.values():
+            processed_at = file_info.get('processed_at')
+            if processed_at:
+                try:
+                    dt = datetime.fromisoformat(processed_at)
+                    if most_recent is None or dt > most_recent:
+                        most_recent = dt
+                except ValueError:
+                    continue
+        
+        return most_recent
+    
+    def cleanup_old_processed_entries(self, days_old: int = 30):
+        """Clean up old entries from processed files database"""
+        try:
+            processed_files = self._load_processed_files()
+            cutoff_date = datetime.now() - timedelta(days=days_old)
+            
+            cleaned_files = {}
+            removed_count = 0
+            
+            for file_id, file_info in processed_files.items():
+                processed_at = file_info.get('processed_at')
+                if processed_at:
+                    try:
+                        dt = datetime.fromisoformat(processed_at)
+                        if dt > cutoff_date:
+                            cleaned_files[file_id] = file_info
+                        else:
+                            removed_count += 1
+                    except ValueError:
+                        # Keep entries with invalid dates
+                        cleaned_files[file_id] = file_info
+                else:
+                    # Keep entries without dates
+                    cleaned_files[file_id] = file_info
+            
+            if removed_count > 0:
+                self._save_processed_files(cleaned_files)
+                self.logger.info(f"Cleaned up {removed_count} old processed file entries")
+            
+        except Exception as e:
+            self.logger.error(f"Error cleaning up processed files database: {str(e)}")
