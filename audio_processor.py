@@ -786,39 +786,116 @@ class AudioProcessor:
             return self._create_simple_measure_segments(beat_times, tempo)
     
     def _find_musical_phrases(self, y: np.ndarray, sr: int, tempo: float) -> np.ndarray:
-        """Detect complete musical phrases and sections"""
+        """Detect complete musical phrases and natural break points for live mixes"""
         try:
-            # Analyze harmonic changes for phrase detection
-            hop_length = sr // 20  # Shorter hop for better phrase detection
+            # Multi-layered analysis for live mix detection
+            hop_length = sr // 10  # Higher resolution for mix analysis
+            
+            # 1. Harmonic change detection (chord progressions, key changes)
             chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop_length)
             
-            # Find harmonic stability regions
+            # 2. Spectral features for mix transitions
+            spectral_centroid = librosa.feature.spectral_centroid(y=y, sr=sr, hop_length=hop_length)[0]
+            spectral_rolloff = librosa.feature.spectral_rolloff(y=y, sr=sr, hop_length=hop_length)[0]
+            
+            # 3. Energy analysis for drops, builds, breakdowns
+            rms = librosa.feature.rms(y=y, hop_length=hop_length)[0]
+            
+            # Find musical phrase boundaries using multiple indicators
+            harmonic_changes = self._detect_harmonic_changes(chroma)
+            energy_transitions = self._detect_energy_transitions(rms, tempo)
+            spectral_shifts = self._detect_spectral_shifts(spectral_centroid, spectral_rolloff)
+            
+            # Combine all change detection methods
+            all_changes = np.concatenate([harmonic_changes, energy_transitions, spectral_shifts])
+            
+            # Convert frame indices to time
+            phrase_times = librosa.frames_to_time(all_changes, sr=sr, hop_length=hop_length)
+            phrase_times = np.unique(np.sort(phrase_times))
+            
+            self.logger.debug(f"Found {len(phrase_times)} musical phrase boundaries from live mix analysis")
+            return phrase_times
+            
+        except Exception as e:
+            self.logger.error(f"Error detecting musical phrases: {str(e)}")
+            return np.array([])
+    
+    def _detect_harmonic_changes(self, chroma: np.ndarray) -> np.ndarray:
+        """Detect harmonic/chord changes in the music"""
+        try:
             harmonic_change = []
-            for i in range(chroma.shape[1] - 8):  # Look ahead 8 frames
-                current_harmony = chroma[:, i:i+4].mean(axis=1)
-                future_harmony = chroma[:, i+4:i+8].mean(axis=1)
+            window_size = 8  # Frames to compare
+            
+            for i in range(chroma.shape[1] - window_size):
+                current_harmony = chroma[:, i:i+window_size//2].mean(axis=1)
+                future_harmony = chroma[:, i+window_size//2:i+window_size].mean(axis=1)
                 
-                # Calculate harmonic distance
+                # Calculate harmonic distance using cosine similarity
                 try:
-                    correlation = np.corrcoef(current_harmony, future_harmony)[0, 1]
-                    harmonic_change.append(1 - abs(correlation) if not np.isnan(correlation) else 1.0)
+                    # Normalize vectors
+                    current_norm = current_harmony / (np.linalg.norm(current_harmony) + 1e-8)
+                    future_norm = future_harmony / (np.linalg.norm(future_harmony) + 1e-8)
+                    
+                    # Cosine similarity (higher = more similar)
+                    similarity = np.dot(current_norm, future_norm)
+                    change = 1 - similarity  # Convert to change measure
+                    harmonic_change.append(change)
                 except:
                     harmonic_change.append(1.0)
             
             harmonic_change = np.array(harmonic_change)
             
-            # Find significant harmonic changes (phrase boundaries)
-            change_threshold = np.mean(harmonic_change) + 1.5 * np.std(harmonic_change)
-            phrase_boundaries = np.where(harmonic_change > change_threshold)[0]
+            # Find significant harmonic changes
+            threshold = np.mean(harmonic_change) + 1.2 * np.std(harmonic_change)
+            change_points = np.where(harmonic_change > threshold)[0]
             
-            # Convert to time
-            phrase_times = librosa.frames_to_time(phrase_boundaries, sr=sr, hop_length=hop_length)
-            
-            self.logger.debug(f"Found {len(phrase_times)} musical phrase boundaries")
-            return phrase_times
+            return change_points
             
         except Exception as e:
-            self.logger.error(f"Error detecting musical phrases: {str(e)}")
+            self.logger.error(f"Error in harmonic change detection: {str(e)}")
+            return np.array([])
+    
+    def _detect_energy_transitions(self, rms: np.ndarray, tempo: float) -> np.ndarray:
+        """Detect energy transitions like drops, builds, breakdowns"""
+        try:
+            # Smooth RMS for better transition detection
+            window_size = max(3, int(tempo / 60 * 2))  # ~2 seconds window
+            rms_smooth = np.convolve(rms, np.ones(window_size)/window_size, mode='same')
+            
+            # Find rapid energy changes
+            energy_diff = np.abs(np.diff(rms_smooth))
+            
+            # Find significant energy transitions
+            threshold = np.mean(energy_diff) + 2.0 * np.std(energy_diff)
+            energy_changes = np.where(energy_diff > threshold)[0]
+            
+            return energy_changes
+            
+        except Exception as e:
+            self.logger.error(f"Error in energy transition detection: {str(e)}")
+            return np.array([])
+    
+    def _detect_spectral_shifts(self, spectral_centroid: np.ndarray, spectral_rolloff: np.ndarray) -> np.ndarray:
+        """Detect spectral content shifts (frequency changes, filter sweeps)"""
+        try:
+            # Combine spectral features
+            centroid_diff = np.abs(np.diff(spectral_centroid))
+            rolloff_diff = np.abs(np.diff(spectral_rolloff))
+            
+            # Normalize and combine
+            centroid_norm = centroid_diff / (np.max(centroid_diff) + 1e-8)
+            rolloff_norm = rolloff_diff / (np.max(rolloff_diff) + 1e-8)
+            
+            combined_change = centroid_norm + rolloff_norm
+            
+            # Find significant spectral shifts
+            threshold = np.mean(combined_change) + 1.5 * np.std(combined_change)
+            spectral_changes = np.where(combined_change > threshold)[0]
+            
+            return spectral_changes
+            
+        except Exception as e:
+            self.logger.error(f"Error in spectral shift detection: {str(e)}")
             return np.array([])
     
     def _find_structural_changes(self, y: np.ndarray, sr: int, tempo: float) -> np.ndarray:
@@ -858,25 +935,27 @@ class AudioProcessor:
             return np.array([])
     
     def _create_musical_segments(self, boundaries: np.ndarray, tempo: float) -> List[tuple]:
-        """Create segments that preserve complete musical ideas"""
+        """Create intelligent segments with variable lengths based on musical content"""
         try:
             segments = []
             min_duration = self.config.MIN_SEGMENT_DURATION_SECONDS
             max_duration = self.config.MAX_SEGMENT_DURATION_SECONDS
             
-            # Preferred musical phrase lengths in seconds
-            phrase_lengths = [15, 30, 45, 60]  # Common phrase durations
+            # Variable phrase lengths based on common DJ/mix patterns
+            # Short: 4-8s (drops, hits), Medium: 8-16s (loops), Long: 16-32s (full sections)
+            preferred_lengths = [4, 8, 12, 16, 24, 32]
             
             i = 0
             while i < len(boundaries) - 1:
                 start_time = boundaries[i]
                 
-                # Look for natural ending points that create musical phrases
+                # Find the most musical ending point within constraints
                 best_end_idx = i + 1
                 best_score = float('inf')
+                best_reason = "default"
                 
-                # Try different ending points
-                for j in range(i + 1, min(i + 8, len(boundaries))):  # Look ahead up to 8 boundaries
+                # Look ahead to find natural musical endings
+                for j in range(i + 1, min(i + 12, len(boundaries))):  # Look ahead up to 12 boundaries
                     end_time = boundaries[j]
                     duration = end_time - start_time
                     
@@ -885,18 +964,20 @@ class AudioProcessor:
                     if duration > max_duration:
                         break
                     
-                    # Score based on how close to ideal phrase lengths
-                    phrase_score = min(abs(duration - length) for length in phrase_lengths)
+                    # Score this potential segment
+                    score = self._score_segment_musicality(start_time, end_time, duration, 
+                                                         preferred_lengths, tempo, boundaries, j-i)
                     
-                    # Prefer longer segments for musical completeness
-                    length_bonus = duration / max_duration
-                    
-                    # Combined score (lower is better)
-                    total_score = phrase_score - (length_bonus * 10)
-                    
-                    if total_score < best_score:
-                        best_score = total_score
+                    if score < best_score:
+                        best_score = score
                         best_end_idx = j
+                        # Determine why this segment was chosen
+                        if duration in preferred_lengths:
+                            best_reason = f"perfect-{duration}s"
+                        elif any(abs(duration - length) <= 1 for length in preferred_lengths):
+                            best_reason = f"near-perfect-{duration:.1f}s"
+                        else:
+                            best_reason = f"musical-{duration:.1f}s"
                 
                 end_time = boundaries[best_end_idx]
                 duration = end_time - start_time
@@ -904,7 +985,7 @@ class AudioProcessor:
                 # Only add if it meets minimum requirements
                 if duration >= min_duration:
                     segments.append((start_time, end_time))
-                    self.logger.debug(f"Musical segment: {start_time:.1f}s - {end_time:.1f}s ({duration:.1f}s)")
+                    self.logger.debug(f"Segment: {start_time:.1f}s-{end_time:.1f}s ({duration:.1f}s) [{best_reason}]")
                     i = best_end_idx
                 else:
                     i += 1
@@ -914,6 +995,45 @@ class AudioProcessor:
         except Exception as e:
             self.logger.error(f"Error creating musical segments: {str(e)}")
             return []
+    
+    def _score_segment_musicality(self, start_time: float, end_time: float, duration: float,
+                                preferred_lengths: list, tempo: float, boundaries: np.ndarray, 
+                                boundary_span: int) -> float:
+        """Score how musical/natural a segment boundary is"""
+        try:
+            score = 0.0
+            
+            # 1. Prefer segments that match common musical phrase lengths
+            length_score = min(abs(duration - length) for length in preferred_lengths)
+            score += length_score
+            
+            # 2. Prefer segments that align with strong musical divisions
+            beats_per_second = tempo / 60.0
+            duration_in_beats = duration * beats_per_second
+            
+            # Check if duration aligns with musical divisions (1, 2, 4, 8, 16, 32 bars)
+            bars_4_4 = duration_in_beats / 4  # Assuming 4/4 time
+            musical_divisions = [1, 2, 4, 8, 16, 32]
+            bar_alignment_score = min(abs(bars_4_4 - division) for division in musical_divisions)
+            score += bar_alignment_score * 0.5
+            
+            # 3. Prefer segments that don't span too many boundaries (more natural)
+            boundary_penalty = boundary_span * 0.1  # Small penalty for spanning many boundaries
+            score += boundary_penalty
+            
+            # 4. Bonus for specific good durations for beat pads
+            beat_pad_ideal = [4, 8, 16]  # Seconds that work well on beat pads
+            if any(abs(duration - ideal) <= 0.5 for ideal in beat_pad_ideal):
+                score -= 5.0  # Strong bonus
+            
+            # 5. Slight preference for variety in segment lengths
+            variety_bonus = abs(duration - 12) * 0.1  # Slight bonus for not being exactly 12s
+            score -= variety_bonus
+            
+            return score
+            
+        except Exception as e:
+            return float('inf')  # Invalid segment if scoring fails
     
     def _find_dynamics_changes(self, y: np.ndarray, sr: int) -> np.ndarray:
         """Find significant volume changes"""
