@@ -93,6 +93,12 @@ This is a Google Drive Audio Processing Bot that automatically monitors a Google
   - **6.0x THRESHOLD**: Massive detection threshold = only biggest structural changes
   - **SIMPLIFIED DETECTION**: Only RMS energy analysis with heavy smoothing
   - **TARGET: ~20 SAMPLES**: Instead of 40+ micro-segments per 10-minute mix
+- ✅ **CRITICAL**: DAW compatibility and doubled lengths (August 18, 2025)
+  - **2-MINUTE MINIMUM**: Doubled minimum segment length from 60s to 120s
+  - **DAW-READY EXPORT**: 24-bit PCM, 44.1kHz, proper normalization for Ableton Live compatibility
+  - **BEAT ALIGNMENT**: Added 2-measure buffer to prevent cutting off kicks and musical phrases
+  - **SMOOTH LOOPING**: Small fades and proper audio processing for seamless beat pad use
+  - **QUALITY ASSURANCE**: File size validation and enhanced error handling
 
 # User Preferences
 
