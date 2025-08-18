@@ -547,11 +547,18 @@ class AudioProcessor:
             if smooth_duration > 0:
                 segment = segment.fade_in(smooth_duration).fade_out(smooth_duration)
             
-            # Apply gentle compression to even out dynamics near edges
+            # Apply gentle gain normalization to even out dynamics near edges
             # This helps reduce jarring volume differences
             if len(segment) > 100:  # Only for segments longer than 100ms
-                # Simple gain adjustment to normalize edges
-                segment = segment.normalize()
+                # Proper PyDub normalization using max volume
+                try:
+                    max_possible = segment.max_possible_amplitude
+                    current_max = segment.max
+                    if current_max > 0:
+                        gain = max_possible / current_max * 0.8  # Leave some headroom
+                        segment = segment + (20 * np.log10(gain))
+                except:
+                    pass  # Skip normalization if it fails
             
             return segment
         except Exception as e:
@@ -568,11 +575,12 @@ class AudioProcessor:
                 samples = samples.mean(axis=1)
             
             # Normalize samples
-            if np.max(np.abs(samples)) > 0:
-                samples = samples / np.max(np.abs(samples))
+            max_sample = float(np.max(np.abs(samples)))
+            if max_sample > 0:
+                samples = samples / max_sample
             
             # Find silence threshold (dynamic based on segment's content)
-            silence_threshold = max(0.01, np.percentile(np.abs(samples), 20))
+            silence_threshold = max(0.01, float(np.percentile(np.abs(samples), 20)))
             
             # Find first non-silent sample
             start_idx = 0
@@ -720,8 +728,8 @@ class AudioProcessor:
             audio_segment = segment_info['audio_segment']
             
             # Ensure audio quality for DAW compatibility
-            # Convert to proper sample rate and bit depth
-            audio_segment = audio_segment.set_frame_rate(self.config.SAMPLE_RATE)
+            # Convert to proper sample rate and bit depth for DAW compatibility
+            audio_segment = audio_segment.set_frame_rate(int(self.config.SAMPLE_RATE))
             audio_segment = audio_segment.set_sample_width(3)  # 24-bit = 3 bytes
             
             # Add small fade to prevent clicks and ensure smooth looping
@@ -729,18 +737,33 @@ class AudioProcessor:
             if len(audio_segment) > fade_ms * 2:
                 audio_segment = audio_segment.fade_in(fade_ms).fade_out(fade_ms)
             
-            # Normalize to prevent clipping but maintain dynamic range
-            audio_segment = audio_segment.normalize()
+            # Proper PyDub normalization to prevent clipping but maintain dynamic range
+            try:
+                max_possible = audio_segment.max_possible_amplitude
+                current_max = audio_segment.max
+                if current_max > 0:
+                    gain = max_possible / current_max * 0.85  # Leave headroom
+                    gain_db = 20 * np.log10(gain)
+                    audio_segment = audio_segment + gain_db
+            except:
+                # Skip normalization if it fails
+                pass
             
             # Export with high-quality settings for DAW compatibility
             if self.config.SAMPLE_FORMAT == 'wav':
+                # Ensure proper sample rate conversion and bit depth
+                audio_segment = audio_segment.set_frame_rate(int(self.config.SAMPLE_RATE))
+                
+                # Export with proper WAV parameters for Ableton Live compatibility
                 audio_segment.export(
                     output_path,
                     format="wav",
                     parameters=[
-                        "-acodec", "pcm_s24le",  # 24-bit PCM for DAW compatibility
-                        "-ar", str(self.config.SAMPLE_RATE),  # Standard sample rate
-                        "-ac", "2"  # Stereo output
+                        "-acodec", "pcm_s24le",  # 24-bit signed little-endian PCM
+                        "-ar", str(int(self.config.SAMPLE_RATE)),  # Force integer sample rate
+                        "-ac", "2",  # Stereo output
+                        "-sample_fmt", "s32",  # 32-bit samples for processing
+                        "-strict", "-2"  # Allow experimental codecs
                     ]
                 )
             elif self.config.SAMPLE_FORMAT == 'mp3':
