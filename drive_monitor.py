@@ -436,8 +436,21 @@ class DriveMonitor:
                 return self._upload_folder_pack(sample_pack)
                 
         except Exception as e:
-            self.logger.error(f"Error uploading sample pack: {str(e)}")
+            self._handle_upload_error(e, pack_path if 'pack_path' in locals() else "unknown")
             return False
+    
+    def _handle_upload_error(self, e: Exception, pack_path: str) -> None:
+        """Handle upload errors with helpful messages"""
+        error_msg = str(e)
+        if "Service Accounts do not have storage quota" in error_msg:
+            self.logger.error("❌ UPLOAD FAILED: Service accounts cannot upload to regular Google Drive")
+            self.logger.info("💡 SOLUTION OPTIONS:")
+            self.logger.info("   1. Use OAuth2 credentials instead of service account")
+            self.logger.info("   2. Use Google Shared Drives")
+            self.logger.info("   3. Configure different upload destination")
+            self.logger.info(f"📁 Sample pack saved locally: {pack_path}")
+        else:
+            self.logger.error(f"Upload error: {error_msg}")
     
     def _upload_zip_pack(self, pack_path: str, pack_name: str) -> bool:
         """Upload sample pack as ZIP file"""

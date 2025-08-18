@@ -468,12 +468,42 @@ class SamplePackCreator:
             self.logger.error(f"Error classifying segment: {str(e)}")
             return 'misc'
     
+    def _generate_clean_filename(self, original_filename: str, segment: Dict[str, Any], segment_index: int, analysis: Dict[str, Any]) -> str:
+        """Generate clean, professional filenames"""
+        try:
+            # Extract genre information
+            genre = analysis.get('genre', 'Unknown')
+            subgenre = analysis.get('subgenre', '')
+            
+            # Clean genre for filename
+            if subgenre and subgenre != genre:
+                clean_genre = f"{genre}-{subgenre}".replace(' ', '-').lower()
+            else:
+                clean_genre = genre.replace(' ', '-').lower()
+            
+            # Generate beat number (zero-padded)
+            beat_num = f"{segment_index:02d}"
+            
+            # Create clean filename: pale-strata-{genre}-beat{number}.wav
+            filename = f"pale-strata-{clean_genre}-beat{beat_num}.wav"
+            
+            # Ensure safe filename
+            return self.file_manager.create_safe_filename(filename, max_length=80)
+            
+        except Exception as e:
+            self.logger.error(f"Error generating clean filename: {str(e)}")
+            # Fallback to simple naming
+            return f"pale-strata-beat{segment_index:02d}.wav"
+
     def _export_segment_file(self, segment: Dict[str, Any], output_dir: Path, category: str) -> Optional[Dict[str, Any]]:
         """Export a single segment to file"""
         try:
-            # Generate filename
-            segment_name = segment.get('name', f'segment_{segment.get("index", 0)}')
-            filename = f"{segment_name}.{self.config.SAMPLE_FORMAT}"
+            # Generate clean professional filename
+            segment_number = segment.get('segment_index', segment.get('index', 0)) + 1
+            analysis = segment.get('analysis', {})
+            original_file = segment.get('source_file', 'audio')
+            
+            filename = self._generate_clean_filename(original_file, segment, segment_number, analysis)
             output_path = output_dir / filename
             
             # Export using audio processor
@@ -748,21 +778,33 @@ class SamplePackCreator:
             zip_path = self.config.TEMP_DIR / f"{pack_name}.zip"
             
             with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
-                # Add all files to ZIP
+                # Track added files to prevent duplicates
+                added_paths = set()
+                
+                # Add all files to ZIP (primary list)
                 for file_info in files:
                     file_path = Path(file_info['path'])
                     if file_path.exists():
                         # Create archive path relative to work_dir
                         archive_path = file_path.relative_to(work_dir)
-                        zipf.write(file_path, archive_path)
+                        archive_str = str(archive_path)
+                        
+                        if archive_str not in added_paths:
+                            zipf.write(file_path, archive_path)
+                            added_paths.add(archive_str)
+                        else:
+                            self.logger.warning(f"Skipping duplicate: {archive_str}")
                 
                 # Add any additional files in work_dir that weren't in the list
                 for file_path in work_dir.rglob('*'):
                     if file_path.is_file():
                         archive_path = file_path.relative_to(work_dir)
-                        if str(archive_path) not in [f['name'] for f in files]:
+                        archive_str = str(archive_path)
+                        
+                        if archive_str not in added_paths:
                             try:
                                 zipf.write(file_path, archive_path)
+                                added_paths.add(archive_str)
                             except FileNotFoundError:
                                 pass  # File might have been moved/deleted
             
