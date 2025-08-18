@@ -294,6 +294,32 @@ class SamplePackCreator:
         
         return genre_map.get(genre.lower(), genre.title())
     
+    def _create_clean_segment_name(self, segment_type: str, segment_number: int) -> str:
+        """Create ultra-clean segment names without any timestamps"""
+        try:
+            # Map segment types to clean names
+            clean_type_map = {
+                'dubstep-drop': 'drop',
+                'trap-808': '808',
+                'tech-house': 'tech',
+                'deep-house': 'deep',
+                'hip-hop-808': 'hip',
+                'dnb-break': 'break',
+                'lofi-groove': 'lofi',
+                'funk-bass': 'funk',
+                'lead-synth': 'lead',
+                'sub-bass': 'bass',
+                'percussion': 'perc',
+                'melodic': 'melody',
+                'harmonic': 'chord'
+            }
+            
+            clean_type = clean_type_map.get(segment_type, 'loop')
+            return f"pale-strata-{clean_type}{segment_number:02d}.wav"
+            
+        except Exception:
+            return f"pale-strata-loop{segment_number:02d}.wav"
+    
     def _create_pack_metadata(self, segments: List[Dict[str, Any]], analysis: Dict[str, Any], original_filename: str) -> Dict[str, Any]:
         """Create comprehensive metadata for the sample pack"""
         try:
@@ -529,12 +555,12 @@ class SamplePackCreator:
     def _export_segment_file(self, segment: Dict[str, Any], output_dir: Path, category: str) -> Optional[Dict[str, Any]]:
         """Export a single segment to file"""
         try:
-            # Generate clean professional filename
+            # Generate clean professional filename without timestamps
             segment_number = segment.get('segment_index', segment.get('index', 0)) + 1
-            analysis = segment.get('analysis', {})
-            original_file = segment.get('source_file', 'audio')
+            segment_type = segment.get('segment_type', 'unknown')
             
-            filename = self._generate_clean_filename(original_file, segment, segment_number, analysis)
+            # Create clean filename based on segment type and number only
+            filename = self._create_clean_segment_name(segment_type, segment_number)
             output_path = output_dir / filename
             
             # Export using audio processor

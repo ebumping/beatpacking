@@ -70,6 +70,13 @@ This is a Google Drive Audio Processing Bot that automatically monitors a Google
   - **HARMONIC ANALYSIS**: Detects musical phrases and structural changes (drops, builds, breakdowns)
   - **INTELLIGENT BOUNDARIES**: Groups segments based on harmonic stability and energy patterns
   - **MUSICAL COMPLETENESS**: Prefers 15, 30, 45, 60-second phrase lengths for complete ideas
+- ✅ **MAJOR**: Live mix intelligent analysis and variable length segmentation (August 18, 2025)
+  - **LIVE MIX AWARE**: Multi-layered analysis specifically for DJ mixes and live performances
+  - **VARIABLE LENGTHS**: Segments range from 4-32 seconds based on actual musical content
+  - **HARMONIC DETECTION**: Advanced chord progression and key change detection
+  - **ENERGY TRANSITIONS**: Identifies drops, builds, breakdowns, and filter sweeps  
+  - **MUSICAL SCORING**: Segments scored for musicality, beat alignment, and natural boundaries
+  - **FUNDAMENTAL AWARENESS**: Cuts only happen at musically appropriate moments
 
 # User Preferences
 
