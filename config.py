@@ -53,17 +53,23 @@ class Config:
         self.DEFAULT_START_BPM = float(os.getenv('DEFAULT_START_BPM', '120.0'))
         self.BEAT_TIGHTNESS = int(os.getenv('BEAT_TIGHTNESS', '100'))
         
-        # Smart Segmentation Configuration - Musical segments, not tiny beat clips
-        self.MIN_SEGMENT_MEASURES = int(os.getenv('MIN_SEGMENT_MEASURES', '4'))  # 4 measures minimum
-        self.MAX_SEGMENT_MEASURES = int(os.getenv('MAX_SEGMENT_MEASURES', '16'))  # 16 measures maximum  
-        self.PREFERRED_SEGMENT_MEASURES = int(os.getenv('PREFERRED_SEGMENT_MEASURES', '8'))  # 8 measures ideal
+        # Smart Segmentation Configuration - Larger, more cohesive musical segments
+        self.MIN_SEGMENT_MEASURES = int(os.getenv('MIN_SEGMENT_MEASURES', '8'))  # 8 measures minimum
+        self.MAX_SEGMENT_MEASURES = int(os.getenv('MAX_SEGMENT_MEASURES', '32'))  # 32 measures maximum  
+        self.PREFERRED_SEGMENT_MEASURES = int(os.getenv('PREFERRED_SEGMENT_MEASURES', '16'))  # 16 measures ideal
         self.TIME_SIGNATURE = int(os.getenv('TIME_SIGNATURE', '4'))  # 4/4 time signature
         
-        # Dynamics and Structure Detection
-        self.DYNAMICS_SENSITIVITY = float(os.getenv('DYNAMICS_SENSITIVITY', '0.3'))  # How much dynamics change triggers new segment
-        self.STRUCTURAL_CHANGE_THRESHOLD = float(os.getenv('STRUCTURAL_CHANGE_THRESHOLD', '0.4'))  # Spectral change threshold
-        self.MIN_SEGMENT_DURATION_SECONDS = float(os.getenv('MIN_SEGMENT_DURATION_SECONDS', '8.0'))  # 8 seconds minimum
-        self.MAX_SEGMENT_DURATION_SECONDS = float(os.getenv('MAX_SEGMENT_DURATION_SECONDS', '32.0'))  # 32 seconds maximum
+        # Dynamics and Structure Detection - More lenient to create longer segments
+        self.DYNAMICS_SENSITIVITY = float(os.getenv('DYNAMICS_SENSITIVITY', '0.5'))  # Higher threshold = longer segments
+        self.STRUCTURAL_CHANGE_THRESHOLD = float(os.getenv('STRUCTURAL_CHANGE_THRESHOLD', '0.6'))  # Higher threshold = longer segments
+        self.MIN_SEGMENT_DURATION_SECONDS = float(os.getenv('MIN_SEGMENT_DURATION_SECONDS', '15.0'))  # 15 seconds minimum
+        self.MAX_SEGMENT_DURATION_SECONDS = float(os.getenv('MAX_SEGMENT_DURATION_SECONDS', '60.0'))  # 60 seconds maximum
+        
+        # Genre Detection Configuration
+        self.ENABLE_GENRE_DETECTION = os.getenv('ENABLE_GENRE_DETECTION', 'true').lower() == 'true'
+        self.MIN_SEGMENTS_PER_PACK = int(os.getenv('MIN_SEGMENTS_PER_PACK', '15'))  # Minimum segments to create a pack
+        self.MAX_SEGMENTS_PER_PACK = int(os.getenv('MAX_SEGMENTS_PER_PACK', '50'))  # Maximum segments per pack
+        self.COMBINE_SOURCE_FILES = os.getenv('COMBINE_SOURCE_FILES', 'true').lower() == 'true'  # Combine multiple files into larger packs
         
         self.SEGMENT_FADE_MS = int(os.getenv('SEGMENT_FADE_MS', '50'))  # Longer fade for musical segments
         

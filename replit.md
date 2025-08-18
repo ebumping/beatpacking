@@ -19,7 +19,7 @@ This is a Google Drive Audio Processing Bot that automatically monitors a Google
 - ✓ Created FOLDER_SETUP.md guide for Google Drive folder configuration
 - ✅ **MAJOR**: Completely redesigned audio segmentation system for musical coherence
   - Replaced beat-by-beat segmentation with intelligent musical phrase detection
-  - Segments are now 4-16 measures long (8-32 seconds) suitable for DAWs and beat pads
+  - Segments are now 8-32 measures long (15-60 seconds) suitable for DAWs and beat pads
   - Uses dynamics analysis, spectral changes, and musical structure for intelligent boundaries
   - Added fallback system for robust operation across different music styles
 - ✓ Fixed web interface issues with processed files and logs display
@@ -27,6 +27,18 @@ This is a Google Drive Audio Processing Bot that automatically monitors a Google
 - ✓ Improved file validation with better logging and size estimation
 - ✓ Suppressed NumPy runtime warnings from LibROSA correlation calculations
 - ✓ Added safe error handling for audio analysis edge cases
+- ✅ **NEW**: Google Drive service account authentication support
+  - Replaced OAuth2 with service account credentials for headless operation
+  - Bot now fully operational with proper Google Drive integration
+- ✅ **NEW**: Intelligent genre-based beat categorization system
+  - Added comprehensive genre detection (EDM, Hip-Hop, Trap, Dubstep, etc.)
+  - Genre-based pack naming and organization
+  - Confidence scoring for genre classification
+- ✅ **NEW**: Larger, more cohesive sample packs
+  - Increased minimum segment duration to 15 seconds, maximum to 60 seconds
+  - Reduced segmentation sensitivity to create longer, more musical phrases
+  - Combined pack creation from multiple source files (15-50 segments per pack)
+  - Better utilization of source material with advanced segment selection
 
 # User Preferences
 

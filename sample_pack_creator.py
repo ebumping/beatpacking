@@ -24,6 +24,10 @@ class SamplePackCreator:
         self.audio_processor = AudioProcessor()
         
         self.logger.info("SamplePackCreator initialized")
+        
+        # Track segments across files for creating larger combined packs
+        self.accumulated_segments = []
+        self.accumulated_analyses = []
     
     def create_sample_pack(self, segments: List[Dict[str, Any]], analysis: Dict[str, Any], original_filename: str) -> Optional[Dict[str, Any]]:
         """Create a complete sample pack from audio segments"""
@@ -85,14 +89,153 @@ class SamplePackCreator:
             self.logger.error(f"Error creating sample pack: {str(e)}")
             return None
     
+    def create_combined_sample_pack(self, source_files: List[str]) -> Optional[Dict[str, Any]]:
+        """Create a large sample pack combining segments from multiple source files"""
+        try:
+            if not self.config.COMBINE_SOURCE_FILES:
+                self.logger.info("Source file combination disabled in config")
+                return None
+                
+            self.logger.info(f"Creating combined sample pack from {len(source_files)} source files")
+            
+            all_segments = []
+            combined_analysis = {
+                'combined_from': source_files,
+                'source_count': len(source_files),
+                'combined_duration': 0,
+                'genre_distribution': {},
+                'tempo_range': [999, 0],  # [min, max]
+                'key_distribution': {}
+            }
+            
+            # Process each source file and collect segments
+            for source_file in source_files:
+                file_analysis = self.audio_processor.analyze_audio(source_file)
+                if not file_analysis:
+                    continue
+                    
+                file_segments = self.audio_processor.segment_audio(source_file, file_analysis)
+                if not file_segments:
+                    continue
+                
+                # Add source info to each segment
+                for segment in file_segments:
+                    segment['source_file'] = Path(source_file).name
+                    segment['source_genre'] = file_analysis.get('genre', 'Unknown')
+                    segment['source_tempo'] = file_analysis.get('tempo', 0)
+                    
+                all_segments.extend(file_segments)
+                
+                # Update combined analysis
+                combined_analysis['combined_duration'] += file_analysis.get('duration', 0)
+                
+                # Track genre distribution
+                genre = file_analysis.get('genre', 'Unknown')
+                combined_analysis['genre_distribution'][genre] = combined_analysis['genre_distribution'].get(genre, 0) + 1
+                
+                # Track tempo range
+                tempo = file_analysis.get('tempo', 0)
+                if tempo > 0:
+                    combined_analysis['tempo_range'][0] = min(combined_analysis['tempo_range'][0], tempo)
+                    combined_analysis['tempo_range'][1] = max(combined_analysis['tempo_range'][1], tempo)
+                
+                # Track key distribution
+                key = file_analysis.get('key', 'Unknown')
+                if key != 'Unknown':
+                    combined_analysis['key_distribution'][key] = combined_analysis['key_distribution'].get(key, 0) + 1
+            
+            if len(all_segments) < self.config.MIN_SEGMENTS_PER_PACK:
+                self.logger.warning(f"Not enough segments for combined pack: {len(all_segments)} < {self.config.MIN_SEGMENTS_PER_PACK}")
+                return None
+                
+            # Limit segments to avoid overly large packs
+            if len(all_segments) > self.config.MAX_SEGMENTS_PER_PACK:
+                # Sort by energy/quality and take the best ones
+                all_segments.sort(key=lambda s: s.get('energy', 0), reverse=True)
+                all_segments = all_segments[:self.config.MAX_SEGMENTS_PER_PACK]
+                self.logger.info(f"Limited combined pack to top {len(all_segments)} segments")
+            
+            # Determine dominant genre for pack naming
+            if combined_analysis['genre_distribution']:
+                dominant_genre = max(combined_analysis['genre_distribution'].items(), key=lambda x: x[1])[0]
+                combined_analysis['genre'] = dominant_genre
+                combined_analysis['genre_confidence'] = 0.8  # High confidence for combined analysis
+            
+            # Generate pack name for combined pack
+            pack_name = f"{self.config.PACK_NAME_PREFIX}_COMBINED_{dominant_genre}_{len(all_segments)}samples_{datetime.now().strftime('%m%d')}"
+            pack_name = self.file_manager.create_safe_filename(pack_name, max_length=60)
+            
+            # Create the combined sample pack
+            return self._create_pack_from_segments(all_segments, combined_analysis, pack_name)
+            
+        except Exception as e:
+            self.logger.error(f"Error creating combined sample pack: {str(e)}")
+            return None
+    
+    def _create_pack_from_segments(self, segments: List[Dict[str, Any]], analysis: Dict[str, Any], pack_name: str) -> Optional[Dict[str, Any]]:
+        """Create pack from pre-processed segments"""
+        try:
+            # Create temporary working directory
+            work_dir = self.config.TEMP_DIR / f"pack_{pack_name}"
+            work_dir.mkdir(exist_ok=True)
+            
+            # Organize segments by type and genre
+            organized_segments = self._organize_segments_advanced(segments)
+            
+            # Export segments to files
+            exported_files = []
+            for category, category_segments in organized_segments.items():
+                category_dir = work_dir / category
+                category_dir.mkdir(exist_ok=True)
+                
+                for segment in category_segments:
+                    file_info = self._export_segment_file(segment, category_dir, category)
+                    if file_info:
+                        exported_files.append(file_info)
+            
+            # Create metadata files
+            pack_metadata = self._create_combined_pack_metadata(segments, analysis, pack_name)
+            if self.config.INCLUDE_METADATA_FILES:
+                metadata_files = self._create_metadata_files(pack_metadata, work_dir)
+                exported_files.extend(metadata_files)
+            
+            # Create final pack
+            if self.config.PACK_FORMAT == 'zip':
+                pack_path = self._create_zip_pack(work_dir, pack_name, exported_files)
+            else:
+                pack_path = str(work_dir)
+            
+            if pack_path:
+                return {
+                    'name': pack_name,
+                    'path': pack_path,
+                    'type': self.config.PACK_FORMAT,
+                    'metadata': pack_metadata,
+                    'files': exported_files,
+                    'segment_count': len(segments),
+                    'categories': list(organized_segments.keys()),
+                    'created_at': datetime.now().isoformat(),
+                    'is_combined_pack': True
+                }
+            return None
+            
+        except Exception as e:
+            self.logger.error(f"Error creating pack from segments: {str(e)}")
+            return None
+    
     def _generate_pack_name(self, original_filename: str, analysis: Dict[str, Any]) -> str:
-        """Generate a descriptive name for the sample pack"""
+        """Generate a descriptive name for the sample pack with genre information"""
         try:
             # Base name from original file
             base_name = Path(original_filename).stem
             
             # Clean and limit base name
             base_name = self.file_manager.create_safe_filename(base_name, max_length=20)
+            
+            # Add genre if available and confident
+            genre = analysis.get('genre', '')
+            genre_confidence = analysis.get('genre_confidence', 0)
+            genre_str = genre.replace(' ', '_') if genre != 'Unknown' and genre_confidence > 0.6 else ""
             
             # Add tempo if available
             tempo = analysis.get('tempo', 0)
@@ -113,7 +256,13 @@ class SamplePackCreator:
                 mode_str = ""
             
             # Build pack name components
-            name_parts = [self.config.PACK_NAME_PREFIX, base_name]
+            name_parts = [self.config.PACK_NAME_PREFIX]
+            
+            # Add genre first if available
+            if genre_str:
+                name_parts.append(genre_str)
+            
+            name_parts.append(base_name)
             
             if tempo_str:
                 name_parts.append(tempo_str)
@@ -129,7 +278,7 @@ class SamplePackCreator:
             
             # Join with underscores and clean up
             pack_name = "_".join(name_parts)
-            pack_name = self.file_manager.create_safe_filename(pack_name, max_length=50)
+            pack_name = self.file_manager.create_safe_filename(pack_name, max_length=60)
             
             return pack_name
             
@@ -166,6 +315,9 @@ class SamplePackCreator:
                     'key': analysis.get('key', 'Unknown'),
                     'mode': analysis.get('mode', 'Unknown'),
                     'key_confidence': analysis.get('key_confidence', 0),
+                    'genre': analysis.get('genre', 'Unknown'),
+                    'genre_confidence': analysis.get('genre_confidence', 0),
+                    'subgenre': analysis.get('subgenre', ''),
                     'duration': analysis.get('duration', 0),
                     'beat_count': analysis.get('beat_count', 0),
                     'beat_consistency': analysis.get('beat_consistency', 0),
@@ -200,6 +352,71 @@ class SamplePackCreator:
         except Exception as e:
             self.logger.error(f"Error creating pack metadata: {str(e)}")
             return {'error': str(e), 'created_at': datetime.now().isoformat()}
+    
+    def _organize_segments_advanced(self, segments: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+        """Advanced organization with genre-based categorization"""
+        try:
+            organized = {}
+            
+            for segment in segments:
+                # Primary categorization by musical type
+                segment_type = segment.get('segment_type', 'Unknown')
+                
+                # Secondary categorization by genre if available
+                source_genre = segment.get('source_genre', '')
+                if source_genre and source_genre != 'Unknown':
+                    category = f"{segment_type}_{source_genre.replace(' ', '_')}"
+                else:
+                    category = segment_type
+                
+                if category not in organized:
+                    organized[category] = []
+                
+                organized[category].append(segment)
+            
+            # Ensure minimum organization structure
+            if not organized:
+                organized['Segments'] = segments
+                
+            return organized
+            
+        except Exception as e:
+            self.logger.error(f"Error organizing segments: {str(e)}")
+            return {'Segments': segments}
+    
+    def _create_combined_pack_metadata(self, segments: List[Dict[str, Any]], analysis: Dict[str, Any], pack_name: str) -> Dict[str, Any]:
+        """Create metadata for combined packs"""
+        try:
+            # Count segments by type and source
+            segment_analysis = {
+                'total_segments': len(segments),
+                'source_files': list(set(s.get('source_file', 'Unknown') for s in segments)),
+                'genres': list(set(s.get('source_genre', 'Unknown') for s in segments if s.get('source_genre') != 'Unknown')),
+                'tempo_range': analysis.get('tempo_range', [0, 0]),
+                'total_duration': sum(s.get('duration', 0) for s in segments),
+                'average_segment_duration': sum(s.get('duration', 0) for s in segments) / len(segments) if segments else 0
+            }
+            
+            return {
+                'pack_info': {
+                    'name': pack_name,
+                    'type': 'combined_pack',
+                    'created_at': datetime.now().isoformat(),
+                    'created_by': 'Audio Processing Bot',
+                    'version': '1.0'
+                },
+                'source_analysis': analysis,
+                'pack_contents': segment_analysis,
+                'usage_notes': {
+                    'intended_use': 'Beat making, music production, DJ sets',
+                    'segment_lengths': 'Optimized for DAW compatibility (15-60 seconds)',
+                    'organization': 'Genre-based folders with musical categorization'
+                }
+            }
+            
+        except Exception as e:
+            self.logger.error(f"Error creating combined pack metadata: {str(e)}")
+            return {}
     
     def _organize_segments(self, segments: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
         """Organize segments into categories based on characteristics"""

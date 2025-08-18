@@ -75,8 +75,14 @@ class AudioProcessor:
             rhythm_info = self._analyze_rhythm_patterns(y, int(sr))
             analysis.update(rhythm_info)
             
+            # 5. Genre detection
+            if self.config.ENABLE_GENRE_DETECTION:
+                genre_info = self._detect_genre(y, int(sr), analysis)
+                analysis.update(genre_info)
+            
             self.logger.info(f"Analysis complete - Tempo: {analysis.get('tempo', 0):.1f} BPM, "
                            f"Key: {analysis.get('key', 'Unknown')}, "
+                           f"Genre: {analysis.get('genre', 'Unknown')}, "
                            f"Beats: {len(analysis.get('beat_times', []))}")
             
             return analysis
@@ -313,6 +319,119 @@ class AudioProcessor:
         except Exception as e:
             self.logger.error(f"Error in rhythm analysis: {str(e)}")
             return {'rhythm_complexity': 0.0, 'onset_density': 0.0}
+    
+    def _detect_genre(self, y: np.ndarray, sr: int, analysis: Dict[str, Any]) -> Dict[str, Any]:
+        """Detect genre based on audio features"""
+        try:
+            # Extract key features for genre classification
+            tempo = analysis.get('tempo', 120.0)
+            spectral_centroid = analysis.get('spectral_centroid_mean', 0.0)
+            zero_crossing_rate = analysis.get('zero_crossing_rate_mean', 0.0)
+            rhythm_complexity = analysis.get('rhythm_complexity', 0.0)
+            rms_energy = analysis.get('rms_energy_mean', 0.0)
+            dynamic_range = analysis.get('dynamic_range', 0.0)
+            
+            # Genre classification based on feature rules
+            genre = 'Unknown'
+            subgenre = None
+            confidence = 0.0
+            
+            # Electronic/EDM genres
+            if tempo >= 120 and spectral_centroid > 2000:
+                if tempo >= 140:
+                    if rhythm_complexity > 0.5:
+                        genre = 'Drum & Bass'
+                        confidence = 0.8
+                    elif tempo >= 160:
+                        genre = 'Hardstyle'
+                        confidence = 0.7
+                    else:
+                        genre = 'Techno'
+                        confidence = 0.75
+                elif tempo >= 128:
+                    if dynamic_range > 0.3:
+                        genre = 'Progressive House'
+                        confidence = 0.7
+                    else:
+                        genre = 'House'
+                        confidence = 0.75
+                else:
+                    genre = 'Trance'
+                    confidence = 0.7
+                    
+            # Hip-Hop/Trap
+            elif 60 <= tempo <= 90 and rhythm_complexity > 0.3:
+                if spectral_centroid < 1500:
+                    genre = 'Hip-Hop'
+                    subgenre = 'Boom Bap'
+                    confidence = 0.8
+                else:
+                    genre = 'Trap'
+                    confidence = 0.85
+                    
+            # Dubstep/Bass Music
+            elif 135 <= tempo <= 145 and dynamic_range > 0.4:
+                genre = 'Dubstep'
+                confidence = 0.8
+                
+            # Future Bass/Melodic Electronic
+            elif 100 <= tempo <= 130 and spectral_centroid > 1800 and dynamic_range > 0.35:
+                genre = 'Future Bass'
+                confidence = 0.75
+                
+            # Ambient/Downtempo
+            elif tempo < 100 and rms_energy < 0.1:
+                if spectral_centroid < 1000:
+                    genre = 'Ambient'
+                    confidence = 0.7
+                else:
+                    genre = 'Downtempo'
+                    confidence = 0.65
+                    
+            # Rock/Metal (high energy, mid tempo)
+            elif 100 <= tempo <= 180 and zero_crossing_rate > 0.1:
+                if rms_energy > 0.2:
+                    genre = 'Metal'
+                    confidence = 0.6
+                else:
+                    genre = 'Rock'
+                    confidence = 0.6
+                    
+            # Funk/Soul (groove-based)
+            elif 90 <= tempo <= 130 and rhythm_complexity > 0.4:
+                genre = 'Funk'
+                confidence = 0.65
+                
+            # Jazz/Blues (complex rhythm, variable tempo)
+            elif rhythm_complexity > 0.6:
+                genre = 'Jazz'
+                confidence = 0.6
+                
+            # Default fallback based on tempo ranges
+            else:
+                if tempo < 80:
+                    genre = 'Slow/Ballad'
+                elif tempo < 100:
+                    genre = 'Mid-Tempo'
+                elif tempo < 140:
+                    genre = 'Upbeat'
+                else:
+                    genre = 'High Energy'
+                confidence = 0.4
+            
+            result = {
+                'genre': genre,
+                'genre_confidence': confidence,
+            }
+            
+            if subgenre:
+                result['subgenre'] = subgenre
+                
+            return result
+            
+        except Exception as e:
+            self.logger.error(f"Error in genre detection: {str(e)}")
+            return {'genre': 'Unknown', 'genre_confidence': 0.0}
     
     def segment_audio(self, audio_path: str, analysis: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
         """Intelligently segment audio into musical phrases suitable for beat pads and DAWs"""
