@@ -140,6 +140,49 @@ async function updateProcessedFilesCount() {
 }
 
 /**
+ * Clear processed files database
+ */
+async function clearProcessedFiles() {
+    if (!confirm('Are you sure you want to clear all processed files? This will allow all files to be reprocessed.')) {
+        return;
+    }
+    
+    const button = document.getElementById('clear-processed-files');
+    const originalText = button.innerHTML;
+    
+    try {
+        // Show processing state
+        button.disabled = true;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Clearing...';
+        
+        const response = await fetch('/api/clear-processed-files', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showNotification('Processed files cleared successfully!', 'success');
+            // Refresh the processed files count
+            updateProcessedFilesCount();
+        } else {
+            showNotification('Failed to clear processed files: ' + (result.error || 'Unknown error'), 'error');
+        }
+        
+    } catch (error) {
+        console.error('Error clearing processed files:', error);
+        showNotification('Error clearing processed files', 'error');
+    } finally {
+        // Reset button state
+        button.disabled = false;
+        button.innerHTML = originalText;
+    }
+}
+
+/**
  * Trigger manual processing
  */
 async function triggerProcessing() {

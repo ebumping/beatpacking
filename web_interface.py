@@ -96,14 +96,42 @@ def create_app(bot_instance=None):
             
             logs = get_recent_logs(config.LOG_FILE, lines=lines, level_filter=level)
             
+            # Ensure logs are properly formatted as strings
+            formatted_logs = []
+            for log_entry in logs:
+                if isinstance(log_entry, dict):
+                    formatted_logs.append({
+                        'timestamp': str(log_entry.get('timestamp', '')),
+                        'logger': str(log_entry.get('logger', '')),
+                        'level': str(log_entry.get('level', 'INFO')),
+                        'message': str(log_entry.get('message', ''))
+                    })
+                else:
+                    # Convert non-dict entries to string
+                    formatted_logs.append({
+                        'timestamp': datetime.now().isoformat(),
+                        'logger': 'system',
+                        'level': 'INFO',
+                        'message': str(log_entry)
+                    })
+            
             return jsonify({
-                'logs': logs,
-                'total': len(logs),
+                'logs': formatted_logs,
+                'total': len(formatted_logs),
                 'timestamp': datetime.now().isoformat()
             })
         except Exception as e:
             logger.error(f"Error getting logs: {str(e)}")
-            return jsonify({'error': str(e), 'logs': []})
+            return jsonify({
+                'error': str(e), 
+                'logs': [{
+                    'timestamp': datetime.now().isoformat(),
+                    'logger': 'web_interface',
+                    'level': 'ERROR',
+                    'message': f'Failed to load logs: {str(e)}'
+                }],
+                'total': 1
+            })
     
     @app.route('/api/processed-files')
     def api_processed_files():
@@ -111,18 +139,24 @@ def create_app(bot_instance=None):
         try:
             processed_files = load_processed_files(config.PROCESSED_FILES_DB)
             
+            # Handle empty or invalid data gracefully
+            if not isinstance(processed_files, dict):
+                processed_files = {}
+            
             # Format for display
             files_list = []
             for file_id, file_info in processed_files.items():
-                files_list.append({
-                    'id': file_id,
-                    'name': file_info.get('name', 'Unknown'),
-                    'processed_at': file_info.get('processed_at', ''),
-                    'status': file_info.get('status', 'unknown')
-                })
+                if isinstance(file_info, dict):
+                    files_list.append({
+                        'id': str(file_id),
+                        'name': str(file_info.get('name', 'Unknown')),
+                        'processed_at': str(file_info.get('processed_at', '')),
+                        'status': str(file_info.get('status', 'unknown')),
+                        'pack_count': file_info.get('pack_count', 0)
+                    })
             
             # Sort by processing date (most recent first)
-            files_list.sort(key=lambda x: x['processed_at'], reverse=True)
+            files_list.sort(key=lambda x: x.get('processed_at', ''), reverse=True)
             
             return jsonify({
                 'files': files_list,
@@ -131,7 +165,26 @@ def create_app(bot_instance=None):
             })
         except Exception as e:
             logger.error(f"Error getting processed files: {str(e)}")
-            return jsonify({'error': str(e), 'files': []})
+            return jsonify({'error': str(e), 'files': [], 'total': 0})
+    
+    @app.route('/api/clear-processed-files', methods=['POST'])
+    def api_clear_processed_files():
+        """Clear all processed files to allow reprocessing"""
+        try:
+            # Clear the processed files database
+            with open(config.PROCESSED_FILES_DB, 'w') as f:
+                json.dump({}, f, indent=2)
+            
+            logger.info("Processed files database cleared via API")
+            
+            return jsonify({
+                'success': True, 
+                'message': 'All processed files cleared successfully',
+                'timestamp': datetime.now().isoformat()
+            })
+        except Exception as e:
+            logger.error(f"Error clearing processed files: {str(e)}")
+            return jsonify({'success': False, 'error': str(e)}, 500)
     
     @app.route('/api/config', methods=['GET', 'POST'])
     def api_config():
