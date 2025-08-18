@@ -472,13 +472,16 @@ class AudioProcessor:
                     # Extract audio segment
                     segment_audio = audio_pydub[start_ms:end_ms]
                     
-                    # Add fade in/out for smooth transitions and better edges
-                    if self.config.SEGMENT_FADE_MS > 0:
-                        fade_duration = min(self.config.SEGMENT_FADE_MS, len(segment_audio) // 8)
-                        segment_audio = segment_audio.fade_in(fade_duration).fade_out(fade_duration)
+                    # CRITICAL: Remove silence from beginning and end for beat pad compatibility
+                    segment_audio = self._remove_silence_edges(segment_audio)
                     
-                    # Apply additional edge smoothing for better quality
-                    segment_audio = self._apply_edge_smoothing(segment_audio)
+                    # CRITICAL: Ensure perfect looping by snapping to musical grid
+                    segment_audio = self._ensure_perfect_loop(segment_audio, tempo, beat_times, start_time, end_time)
+                    
+                    # Add minimal fade for smoothness without destroying the loop point
+                    if self.config.SEGMENT_FADE_MS > 0:
+                        fade_duration = min(5, len(segment_audio) // 40)  # Very short fade
+                        segment_audio = segment_audio.fade_in(fade_duration).fade_out(fade_duration)
                     
                     # Calculate musical properties
                     measures = self._calculate_measures_in_segment(start_time, end_time, tempo)
@@ -554,6 +557,108 @@ class AudioProcessor:
         except Exception as e:
             self.logger.warning(f"Edge smoothing failed: {str(e)}")
             return segment  # Return original if smoothing fails
+    
+    def _remove_silence_edges(self, segment: AudioSegment) -> AudioSegment:
+        """Remove silence from beginning and end for perfect beat pad compatibility"""
+        try:
+            # Convert to numpy for analysis
+            samples = np.array(segment.get_array_of_samples(), dtype=np.float32)
+            if segment.channels == 2:
+                samples = samples.reshape((-1, 2))
+                samples = samples.mean(axis=1)
+            
+            # Normalize samples
+            if np.max(np.abs(samples)) > 0:
+                samples = samples / np.max(np.abs(samples))
+            
+            # Find silence threshold (dynamic based on segment's content)
+            silence_threshold = max(0.01, np.percentile(np.abs(samples), 20))
+            
+            # Find first non-silent sample
+            start_idx = 0
+            for i, sample in enumerate(samples):
+                if abs(sample) > silence_threshold:
+                    start_idx = i
+                    break
+            
+            # Find last non-silent sample
+            end_idx = len(samples) - 1
+            for i in range(len(samples) - 1, -1, -1):
+                if abs(samples[i]) > silence_threshold:
+                    end_idx = i
+                    break
+            
+            # Ensure we don't over-trim (keep at least 80% of original)
+            min_length = int(len(samples) * 0.8)
+            if (end_idx - start_idx) < min_length:
+                center = len(samples) // 2
+                half_min = min_length // 2
+                start_idx = max(0, center - half_min)
+                end_idx = min(len(samples) - 1, center + half_min)
+            
+            # Convert back to milliseconds and trim
+            start_ms = int((start_idx / segment.frame_rate) * 1000)
+            end_ms = int((end_idx / segment.frame_rate) * 1000)
+            
+            trimmed = segment[start_ms:end_ms]
+            self.logger.debug(f"Trimmed {start_ms}ms from start, {len(segment) - end_ms}ms from end")
+            
+            return trimmed
+            
+        except Exception as e:
+            self.logger.warning(f"Silence removal failed: {str(e)}")
+            return segment
+    
+    def _ensure_perfect_loop(self, segment: AudioSegment, tempo: float, beat_times: np.ndarray, 
+                           start_time: float, end_time: float) -> AudioSegment:
+        """Ensure segment loops perfectly by snapping to musical grid"""
+        try:
+            # Calculate ideal loop length based on tempo and musical phrases
+            beats_per_second = tempo / 60.0
+            segment_duration_seconds = len(segment) / 1000.0
+            
+            # Calculate how many beats this segment should contain
+            current_beats = segment_duration_seconds * beats_per_second
+            
+            # Snap to nearest musical division (1, 2, 4, 8, 16 beats)
+            ideal_beats_options = [1, 2, 4, 8, 16, 32]
+            ideal_beats = min(ideal_beats_options, key=lambda x: abs(x - current_beats))
+            
+            # If segment is close to a perfect loop length, adjust it
+            ideal_duration_seconds = ideal_beats / beats_per_second
+            ideal_duration_ms = int(ideal_duration_seconds * 1000)
+            
+            current_duration_ms = len(segment)
+            
+            # Only adjust if we're within 15% of an ideal loop length
+            if abs(current_duration_ms - ideal_duration_ms) / current_duration_ms <= 0.15:
+                if ideal_duration_ms > current_duration_ms:
+                    # Slightly extend with fade
+                    extension_ms = ideal_duration_ms - current_duration_ms
+                    silence = AudioSegment.silent(duration=extension_ms)
+                    segment = segment + silence.fade_in(min(50, extension_ms))
+                elif ideal_duration_ms < current_duration_ms:
+                    # Slightly trim
+                    segment = segment[:ideal_duration_ms]
+                
+                self.logger.debug(f"Adjusted segment to perfect {ideal_beats}-beat loop ({ideal_duration_ms}ms)")
+            
+            # Ensure loop point continuity by cross-fading edges
+            fade_length = min(10, len(segment) // 50)  # Very short crossfade
+            if fade_length > 0:
+                # Create a tiny crossfade at the loop point
+                start_sample = segment[:fade_length]
+                end_sample = segment[-fade_length:]
+                
+                # Blend the end into the beginning for seamless looping
+                blended_start = start_sample.overlay(end_sample.fade_in(fade_length).fade_out(fade_length))
+                segment = blended_start + segment[fade_length:-fade_length] + end_sample
+            
+            return segment
+            
+        except Exception as e:
+            self.logger.warning(f"Perfect loop adjustment failed: {str(e)}")
+            return segment
 
     def _detect_kick_in_segment(self, segment: AudioSegment) -> bool:
         """Simple kick drum detection based on low-frequency energy"""
@@ -791,23 +896,65 @@ class AudioProcessor:
         return max(1, round(measures))
     
     def _classify_musical_segment(self, y: np.ndarray, sr: int) -> str:
-        """Classify segment type"""
+        """Advanced musical segment classification for proper genre detection"""
         try:
             if len(y) < sr * 0.5:
                 return "short"
             
+            # Enhanced feature extraction
             rms = np.sqrt(np.mean(y ** 2))
             spectral_centroid = np.mean(librosa.feature.spectral_centroid(y=y, sr=sr)[0])
+            spectral_rolloff = np.mean(librosa.feature.spectral_rolloff(y=y, sr=sr)[0])
             zcr = np.mean(librosa.feature.zero_crossing_rate(y)[0])
+            mfcc = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=13)
+            mfcc_mean = np.mean(mfcc, axis=1)
             
-            if rms > 0.1 and zcr > 0.15:
-                return "percussive"
-            elif rms > 0.05 and spectral_centroid > 2000:
-                return "melodic"
-            elif rms > 0.03:
-                return "harmonic"
+            # Tempo and rhythm analysis
+            tempo = librosa.beat.tempo(y=y, sr=sr)[0]
+            
+            # Frequency domain analysis
+            stft = librosa.stft(y)
+            magnitude = np.abs(stft)
+            
+            # Sub-bass (20-60 Hz), Bass (60-250 Hz), Low-mid (250-500 Hz)
+            # Mid (500-2kHz), High-mid (2k-4kHz), High (4k-8kHz), Very high (8k+)
+            freq_bins = librosa.fft_frequencies(sr=sr, n_fft=2048)
+            
+            sub_bass = np.mean(magnitude[(freq_bins >= 20) & (freq_bins < 60)])
+            bass = np.mean(magnitude[(freq_bins >= 60) & (freq_bins < 250)])
+            low_mid = np.mean(magnitude[(freq_bins >= 250) & (freq_bins < 500)])
+            mid = np.mean(magnitude[(freq_bins >= 500) & (freq_bins < 2000)])
+            high_mid = np.mean(magnitude[(freq_bins >= 2000) & (freq_bins < 4000)])
+            high = np.mean(magnitude[(freq_bins >= 4000) & (freq_bins < 8000)])
+            
+            # Genre classification logic
+            if tempo > 140 and sub_bass > bass * 0.8 and high > mid:
+                if zcr > 0.15:
+                    return "dubstep-drop"
+                else:
+                    return "trap-808"
+            elif tempo > 120 and bass > sub_bass and mid > high_mid:
+                if tempo > 128:
+                    return "tech-house"
+                else:
+                    return "deep-house"
+            elif 80 <= tempo <= 110 and sub_bass > bass * 1.2:
+                return "hip-hop-808"
+            elif tempo > 160 and high > mid * 1.5:
+                return "dnb-break"
+            elif bass > mid and spectral_centroid < 1500:
+                if tempo < 100:
+                    return "lofi-groove"
+                else:
+                    return "funk-bass"
+            elif spectral_centroid > 3000 and high_mid > mid:
+                return "lead-synth"
+            elif rms > 0.08 and zcr > 0.12:
+                return "percussion"
+            elif spectral_rolloff < 2000:
+                return "sub-bass"
             else:
-                return "ambient"
+                return "melodic"
                 
         except Exception as e:
             self.logger.error(f"Error classifying segment: {str(e)}")

@@ -469,23 +469,48 @@ class SamplePackCreator:
             return 'misc'
     
     def _generate_clean_filename(self, original_filename: str, segment: Dict[str, Any], segment_index: int, analysis: Dict[str, Any]) -> str:
-        """Generate clean, professional filenames"""
+        """Generate clean, professional filenames with enhanced genre detection"""
         try:
-            # Extract genre information
-            genre = analysis.get('genre', 'Unknown')
-            subgenre = analysis.get('subgenre', '')
+            # Use enhanced segment type from audio processor if available
+            segment_type = segment.get('segment_type', 'unknown')
             
-            # Clean genre for filename
-            if subgenre and subgenre != genre:
-                clean_genre = f"{genre}-{subgenre}".replace(' ', '-').lower()
+            # Map detailed segment types to clean genre names
+            genre_map = {
+                'dubstep-drop': 'dubstep',
+                'trap-808': 'trap',
+                'tech-house': 'techhouse', 
+                'deep-house': 'deephouse',
+                'hip-hop-808': 'hiphop',
+                'dnb-break': 'dnb',
+                'lofi-groove': 'lofi',
+                'funk-bass': 'funk',
+                'lead-synth': 'lead',
+                'sub-bass': 'bass',
+                'percussion': 'perc',
+                'percussive': 'perc',
+                'melodic': 'melody',
+                'harmonic': 'harmony'
+            }
+            
+            # Get clean genre name
+            if segment_type in genre_map:
+                clean_genre = genre_map[segment_type]
             else:
-                clean_genre = genre.replace(' ', '-').lower()
+                # Fallback to analysis genre
+                genre = analysis.get('genre', 'Unknown')
+                clean_genre = genre.replace(' ', '-').lower() if genre != 'Unknown' else 'loop'
             
-            # Generate beat number (zero-padded)
-            beat_num = f"{segment_index:02d}"
-            
-            # Create clean filename: pale-strata-{genre}-beat{number}.wav
-            filename = f"pale-strata-{clean_genre}-beat{beat_num}.wav"
+            # Generate appropriate suffix based on segment type
+            if segment_type in ['dubstep-drop', 'trap-808', 'hip-hop-808']:
+                # Use specific type for 808s and drops
+                type_suffix = segment_type.split('-')[1] if '-' in segment_type else 'loop'
+                filename = f"pale-strata-{clean_genre}-{type_suffix}{segment_index:02d}.wav"
+            elif segment_type in ['lead-synth', 'sub-bass']:
+                # Use descriptive naming for synths and bass
+                filename = f"pale-strata-{clean_genre}-{segment_index:02d}.wav"
+            else:
+                # Default loop naming
+                filename = f"pale-strata-{clean_genre}-loop{segment_index:02d}.wav"
             
             # Ensure safe filename
             return self.file_manager.create_safe_filename(filename, max_length=80)
@@ -493,7 +518,7 @@ class SamplePackCreator:
         except Exception as e:
             self.logger.error(f"Error generating clean filename: {str(e)}")
             # Fallback to simple naming
-            return f"pale-strata-beat{segment_index:02d}.wav"
+            return f"pale-strata-loop{segment_index:02d}.wav"
 
     def _export_segment_file(self, segment: Dict[str, Any], output_dir: Path, category: str) -> Optional[Dict[str, Any]]:
         """Export a single segment to file"""
