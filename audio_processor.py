@@ -754,7 +754,7 @@ class AudioProcessor:
     
     def _find_musical_boundaries(self, y: np.ndarray, sr: int, beat_times: np.ndarray, 
                                downbeat_times: np.ndarray, tempo: float) -> List[tuple]:
-        """Find intelligent segment boundaries based on musical structure and dynamics"""
+        """Find intelligent segment boundaries that preserve complete musical ideas"""
         try:
             beats_per_measure = self.config.TIME_SIGNATURE
             
@@ -766,51 +766,154 @@ class AudioProcessor:
                 measure_starts = beat_times[::beats_per_measure]
                 self.logger.info(f"Created {len(measure_starts)} measure boundaries")
             
-            # Find dynamics and spectral changes
-            dynamics_changes = self._find_dynamics_changes(y, sr)
-            spectral_changes = self._find_spectral_changes(y, sr)
+            # Find major musical changes (phrases, sections, drops, builds)
+            musical_phrases = self._find_musical_phrases(y, sr, tempo)
+            structural_changes = self._find_structural_changes(y, sr, tempo)
             
-            # Combine boundaries
-            all_boundaries = np.concatenate([measure_starts, dynamics_changes, spectral_changes])
-            all_boundaries = np.unique(np.sort(all_boundaries))
+            # Prioritize musical completeness over rigid timing
+            primary_boundaries = np.concatenate([measure_starts, musical_phrases, structural_changes])
+            primary_boundaries = np.unique(np.sort(primary_boundaries))
             
-            # Create segments with preferred lengths
+            # Create segments that respect complete musical ideas
+            segments = self._create_musical_segments(primary_boundaries, tempo)
+            
+            self.logger.info(f"Created {len(segments)} intelligent musical segments")
+            return segments
+            
+        except Exception as e:
+            self.logger.error(f"Error finding musical boundaries: {str(e)}")
+            # Fallback to simple measure-based segmentation
+            return self._create_simple_measure_segments(beat_times, tempo)
+    
+    def _find_musical_phrases(self, y: np.ndarray, sr: int, tempo: float) -> np.ndarray:
+        """Detect complete musical phrases and sections"""
+        try:
+            # Analyze harmonic changes for phrase detection
+            hop_length = sr // 20  # Shorter hop for better phrase detection
+            chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop_length)
+            
+            # Find harmonic stability regions
+            harmonic_change = []
+            for i in range(chroma.shape[1] - 8):  # Look ahead 8 frames
+                current_harmony = chroma[:, i:i+4].mean(axis=1)
+                future_harmony = chroma[:, i+4:i+8].mean(axis=1)
+                
+                # Calculate harmonic distance
+                try:
+                    correlation = np.corrcoef(current_harmony, future_harmony)[0, 1]
+                    harmonic_change.append(1 - abs(correlation) if not np.isnan(correlation) else 1.0)
+                except:
+                    harmonic_change.append(1.0)
+            
+            harmonic_change = np.array(harmonic_change)
+            
+            # Find significant harmonic changes (phrase boundaries)
+            change_threshold = np.mean(harmonic_change) + 1.5 * np.std(harmonic_change)
+            phrase_boundaries = np.where(harmonic_change > change_threshold)[0]
+            
+            # Convert to time
+            phrase_times = librosa.frames_to_time(phrase_boundaries, sr=sr, hop_length=hop_length)
+            
+            self.logger.debug(f"Found {len(phrase_times)} musical phrase boundaries")
+            return phrase_times
+            
+        except Exception as e:
+            self.logger.error(f"Error detecting musical phrases: {str(e)}")
+            return np.array([])
+    
+    def _find_structural_changes(self, y: np.ndarray, sr: int, tempo: float) -> np.ndarray:
+        """Detect major structural changes (drops, builds, breakdowns)"""
+        try:
+            # Analyze energy and spectral changes over longer windows
+            hop_length = sr // 4  # Longer hop for structural analysis
+            
+            # Energy analysis for drops/builds
+            rms = librosa.feature.rms(y=y, hop_length=hop_length)[0]
+            spectral_centroid = librosa.feature.spectral_centroid(y=y, sr=sr, hop_length=hop_length)[0]
+            
+            # Smooth for structural patterns
+            window_size = max(3, int(sr // hop_length))  # ~1 second windows
+            rms_smooth = np.convolve(rms, np.ones(window_size)/window_size, mode='same')
+            spec_smooth = np.convolve(spectral_centroid, np.ones(window_size)/window_size, mode='same')
+            
+            # Find major energy changes (drops, builds)
+            energy_diff = np.abs(np.diff(rms_smooth))
+            spectral_diff = np.abs(np.diff(spec_smooth))
+            
+            # Combine changes
+            combined_change = energy_diff + (spectral_diff / np.max(spectral_diff) * np.max(energy_diff))
+            
+            # Find significant structural changes
+            change_threshold = np.mean(combined_change) + 2.0 * np.std(combined_change)
+            structural_boundaries = np.where(combined_change > change_threshold)[0]
+            
+            # Convert to time
+            structural_times = librosa.frames_to_time(structural_boundaries, sr=sr, hop_length=hop_length)
+            
+            self.logger.debug(f"Found {len(structural_times)} structural change points")
+            return structural_times
+            
+        except Exception as e:
+            self.logger.error(f"Error detecting structural changes: {str(e)}")
+            return np.array([])
+    
+    def _create_musical_segments(self, boundaries: np.ndarray, tempo: float) -> List[tuple]:
+        """Create segments that preserve complete musical ideas"""
+        try:
             segments = []
+            min_duration = self.config.MIN_SEGMENT_DURATION_SECONDS
+            max_duration = self.config.MAX_SEGMENT_DURATION_SECONDS
+            
+            # Preferred musical phrase lengths in seconds
+            phrase_lengths = [15, 30, 45, 60]  # Common phrase durations
+            
             i = 0
-            while i < len(all_boundaries) - 1:
-                start_time = all_boundaries[i]
+            while i < len(boundaries) - 1:
+                start_time = boundaries[i]
                 
-                # Find end time based on preferred segment length
-                ideal_duration = (self.config.PREFERRED_SEGMENT_MEASURES * beats_per_measure * 60) / tempo
-                ideal_end = start_time + ideal_duration
+                # Look for natural ending points that create musical phrases
+                best_end_idx = i + 1
+                best_score = float('inf')
                 
-                # Find best end boundary
-                end_candidates = all_boundaries[all_boundaries > start_time]
-                end_candidates = end_candidates[end_candidates <= start_time + self.config.MAX_SEGMENT_DURATION_SECONDS]
+                # Try different ending points
+                for j in range(i + 1, min(i + 8, len(boundaries))):  # Look ahead up to 8 boundaries
+                    end_time = boundaries[j]
+                    duration = end_time - start_time
+                    
+                    if duration < min_duration:
+                        continue
+                    if duration > max_duration:
+                        break
+                    
+                    # Score based on how close to ideal phrase lengths
+                    phrase_score = min(abs(duration - length) for length in phrase_lengths)
+                    
+                    # Prefer longer segments for musical completeness
+                    length_bonus = duration / max_duration
+                    
+                    # Combined score (lower is better)
+                    total_score = phrase_score - (length_bonus * 10)
+                    
+                    if total_score < best_score:
+                        best_score = total_score
+                        best_end_idx = j
                 
-                if len(end_candidates) > 0:
-                    # Choose boundary closest to ideal duration
-                    end_time = end_candidates[np.argmin(np.abs(end_candidates - ideal_end))]
-                else:
-                    end_time = min(len(y) / sr, start_time + self.config.MAX_SEGMENT_DURATION_SECONDS)
-                
+                end_time = boundaries[best_end_idx]
                 duration = end_time - start_time
-                if (self.config.MIN_SEGMENT_DURATION_SECONDS <= duration <= 
-                    self.config.MAX_SEGMENT_DURATION_SECONDS):
-                    segments.append((start_time, end_time))
                 
-                # Move to next boundary after current segment
-                next_boundaries = all_boundaries[all_boundaries > end_time]
-                if len(next_boundaries) > 0:
-                    i = np.where(all_boundaries == next_boundaries[0])[0][0]
+                # Only add if it meets minimum requirements
+                if duration >= min_duration:
+                    segments.append((start_time, end_time))
+                    self.logger.debug(f"Musical segment: {start_time:.1f}s - {end_time:.1f}s ({duration:.1f}s)")
+                    i = best_end_idx
                 else:
-                    break
+                    i += 1
             
             return segments
             
         except Exception as e:
-            self.logger.error(f"Error finding boundaries: {str(e)}")
-            return self._create_simple_measure_segments(beat_times, tempo)
+            self.logger.error(f"Error creating musical segments: {str(e)}")
+            return []
     
     def _find_dynamics_changes(self, y: np.ndarray, sr: int) -> np.ndarray:
         """Find significant volume changes"""

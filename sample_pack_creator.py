@@ -224,69 +224,75 @@ class SamplePackCreator:
             return None
     
     def _generate_pack_name(self, original_filename: str, analysis: Dict[str, Any]) -> str:
-        """Generate a descriptive name for the sample pack with genre information"""
+        """Generate clean, professional pack names"""
         try:
-            # Base name from original file
-            base_name = Path(original_filename).stem
-            
-            # Clean and limit base name
-            base_name = self.file_manager.create_safe_filename(base_name, max_length=20)
-            
-            # Add genre if available and confident
+            # Extract primary genre from analysis
             genre = analysis.get('genre', '')
-            genre_confidence = analysis.get('genre_confidence', 0)
-            genre_str = genre.replace(' ', '_') if genre != 'Unknown' and genre_confidence > 0.6 else ""
-            
-            # Add tempo if available
             tempo = analysis.get('tempo', 0)
-            tempo_str = f"{int(tempo)}BPM" if tempo > 0 else ""
-            
-            # Add key if available and confident
             key = analysis.get('key', '')
-            key_confidence = analysis.get('key_confidence', 0)
-            key_str = key if key != 'Unknown' and key_confidence > 0.5 else ""
-            
-            # Add mode if available
             mode = analysis.get('mode', '')
-            if mode == 'Major':
-                mode_str = "Maj"
-            elif mode == 'Minor':
-                mode_str = "Min"
+            
+            # Clean genre name (remove technical suffixes for pack naming)
+            clean_genre = self._clean_genre_for_pack(genre)
+            
+            # Build clean name components
+            name_parts = []
+            
+            # Add genre if available
+            if clean_genre and clean_genre != 'unknown':
+                name_parts.append(clean_genre.title())
+            
+            # Add tempo if available 
+            if tempo > 0:
+                name_parts.append(f"{int(tempo)}BPM")
+            
+            # Add key and mode if available
+            if key and key != 'Unknown':
+                if mode == 'Major':
+                    name_parts.append(f"{key}Maj")
+                elif mode == 'Minor':
+                    name_parts.append(f"{key}Min")
+                else:
+                    name_parts.append(key)
+            
+            # Add date for uniqueness
+            date_str = datetime.now().strftime("%m%d")
+            name_parts.append(date_str)
+            
+            # Join with underscores for clean naming
+            if name_parts:
+                pack_name = "_".join(name_parts)
             else:
-                mode_str = ""
+                # Fallback if no meaningful data
+                pack_name = f"SamplePack_{date_str}"
             
-            # Build pack name components
-            name_parts = [self.config.PACK_NAME_PREFIX]
-            
-            # Add genre first if available
-            if genre_str:
-                name_parts.append(genre_str)
-            
-            name_parts.append(base_name)
-            
-            if tempo_str:
-                name_parts.append(tempo_str)
-            
-            if key_str and mode_str:
-                name_parts.append(f"{key_str}{mode_str}")
-            elif key_str:
-                name_parts.append(key_str)
-            
-            # Add timestamp for uniqueness
-            timestamp = datetime.now().strftime("%m%d")
-            name_parts.append(timestamp)
-            
-            # Join with underscores and clean up
-            pack_name = "_".join(name_parts)
-            pack_name = self.file_manager.create_safe_filename(pack_name, max_length=60)
-            
-            return pack_name
+            return self.file_manager.create_safe_filename(pack_name, max_length=50)
             
         except Exception as e:
             self.logger.error(f"Error generating pack name: {str(e)}")
-            # Fallback name
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            return f"{self.config.PACK_NAME_PREFIX}_{timestamp}"
+            # Simple fallback
+            return f"SamplePack_{datetime.now().strftime('%m%d')}"
+    
+    def _clean_genre_for_pack(self, genre: str) -> str:
+        """Clean genre names for pack titles"""
+        if not genre or genre == 'Unknown':
+            return ''
+        
+        # Map complex genre names to clean pack names
+        genre_map = {
+            'dubstep-drop': 'Dubstep',
+            'trap-808': 'Trap', 
+            'tech-house': 'TechHouse',
+            'deep-house': 'DeepHouse',
+            'hip-hop-808': 'HipHop',
+            'dnb-break': 'DnB',
+            'lofi-groove': 'LoFi',
+            'funk-bass': 'Funk',
+            'lead-synth': 'Synth',
+            'sub-bass': 'Bass'
+        }
+        
+        return genre_map.get(genre.lower(), genre.title())
     
     def _create_pack_metadata(self, segments: List[Dict[str, Any]], analysis: Dict[str, Any], original_filename: str) -> Dict[str, Any]:
         """Create comprehensive metadata for the sample pack"""
