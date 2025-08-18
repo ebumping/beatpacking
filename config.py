@@ -27,6 +27,8 @@ class Config:
             'GOOGLE_CREDENTIALS_FILE', 
             str(self.CREDENTIALS_DIR / 'credentials.json')
         )
+        # Handle credentials from environment variable (Replit Secrets)
+        self.GOOGLE_DRIVE_CREDENTIALS = os.getenv('GOOGLE_DRIVE_CREDENTIALS', '')
         self.GOOGLE_TOKEN_FILE = os.getenv(
             'GOOGLE_TOKEN_FILE',
             str(self.CREDENTIALS_DIR / 'token.json')
@@ -158,6 +160,11 @@ class Config:
     
     def has_google_credentials(self):
         """Check if Google credentials are properly configured"""
+        # Check if credentials are provided via environment variable (Replit Secrets)
+        if self.GOOGLE_DRIVE_CREDENTIALS:
+            return True
+        
+        # Fallback to checking credentials file
         return (
             os.path.exists(self.GOOGLE_CREDENTIALS_FILE) and
             os.path.getsize(self.GOOGLE_CREDENTIALS_FILE) > 0

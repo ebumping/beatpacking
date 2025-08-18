@@ -12,6 +12,7 @@ import zipfile
 
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
+from google.oauth2.service_account import Credentials as ServiceAccountCredentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
@@ -57,39 +58,71 @@ class DriveMonitor:
         self.logger.info("DriveMonitor initialized")
     
     def _authenticate(self):
-        """Authenticate with Google Drive API"""
+        """Authenticate with Google Drive API using credentials from file or environment"""
         try:
-            # Check if credentials file has real data
-            with open(self.config.GOOGLE_CREDENTIALS_FILE, 'r') as f:
-                creds_data = f.read()
-                if 'your-client-id' in creds_data:
+            credentials_json = None
+            
+            # First, try to get credentials from environment variable (Replit Secrets)
+            if self.config.GOOGLE_DRIVE_CREDENTIALS:
+                self.logger.info("Using Google Drive credentials from environment variable")
+                credentials_json = self.config.GOOGLE_DRIVE_CREDENTIALS
+                
+                # Check for demo credentials
+                if 'your-client-id' in credentials_json:
                     raise ValueError("Demo credentials detected - authentication skipped")
+                    
+                # Write credentials to file for Google API
+                with open(self.config.GOOGLE_CREDENTIALS_FILE, 'w') as f:
+                    f.write(credentials_json)
+                    
+            # If no environment credentials, check for credentials file
+            elif os.path.exists(self.config.GOOGLE_CREDENTIALS_FILE):
+                self.logger.info("Using Google Drive credentials from file")
+                with open(self.config.GOOGLE_CREDENTIALS_FILE, 'r') as f:
+                    credentials_json = f.read()
+                    if 'your-client-id' in credentials_json:
+                        raise ValueError("Demo credentials detected - authentication skipped")
+            else:
+                raise FileNotFoundError("No Google Drive credentials found in environment or file")
             
-            creds = None
+            # Parse the credentials JSON to determine type
+            import json
+            creds_dict = json.loads(credentials_json)
             
-            # Load existing token
-            if os.path.exists(self.config.GOOGLE_TOKEN_FILE):
-                creds = Credentials.from_authorized_user_file(
-                    self.config.GOOGLE_TOKEN_FILE, 
-                    self.SCOPES
+            # Check if this is a service account key
+            if 'type' in creds_dict and creds_dict['type'] == 'service_account':
+                self.logger.info("Using service account authentication")
+                creds = ServiceAccountCredentials.from_service_account_info(
+                    creds_dict, scopes=self.SCOPES
                 )
-            
-            # If there are no valid credentials available, let the user log in
-            if not creds or not creds.valid:
-                if creds and creds.expired and creds.refresh_token:
-                    self.logger.info("Refreshing expired Google Drive credentials")
-                    creds.refresh(Request())
-                else:
-                    self.logger.info("Authenticating with Google Drive...")
-                    flow = InstalledAppFlow.from_client_secrets_file(
-                        self.config.GOOGLE_CREDENTIALS_FILE, 
+            else:
+                # OAuth2 flow for user accounts - try to use existing token first
+                creds = None
+                
+                # Load existing token
+                if os.path.exists(self.config.GOOGLE_TOKEN_FILE):
+                    creds = Credentials.from_authorized_user_file(
+                        self.config.GOOGLE_TOKEN_FILE, 
                         self.SCOPES
                     )
-                    creds = flow.run_local_server(port=0)
                 
-                # Save credentials for next run
-                with open(self.config.GOOGLE_TOKEN_FILE, 'w') as token:
-                    token.write(creds.to_json())
+                # If there are no valid credentials available, need manual OAuth setup
+                if not creds or not creds.valid:
+                    if creds and creds.expired and creds.refresh_token:
+                        self.logger.info("Refreshing expired Google Drive credentials")
+                        creds.refresh(Request())
+                        
+                        # Save refreshed credentials
+                        with open(self.config.GOOGLE_TOKEN_FILE, 'w') as token:
+                            token.write(creds.to_json())
+                    else:
+                        # For server environments, we need a pre-authorized token
+                        # This will fail gracefully and provide instructions
+                        raise ValueError(
+                            "OAuth2 credentials require manual authorization. "
+                            "Please use service account credentials for server environments, "
+                            "or complete OAuth flow manually and provide a token.json file."
+                        )
             
             # Build service
             self.service = build('drive', 'v3', credentials=creds)
