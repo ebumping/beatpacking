@@ -17,6 +17,11 @@ This is a Google Drive Audio Processing Bot that automatically monitors a Google
 - ✓ Updated dev-run.md with comprehensive setup instructions
 - ✓ Added automatic folder name to ID resolution (supports both names and IDs)
 - ✓ Created FOLDER_SETUP.md guide for Google Drive folder configuration
+- ✅ **MAJOR**: Completely redesigned audio segmentation system for musical coherence
+  - Replaced beat-by-beat segmentation with intelligent musical phrase detection
+  - Segments are now 4-16 measures long (8-32 seconds) suitable for DAWs and beat pads
+  - Uses dynamics analysis, spectral changes, and musical structure for intelligent boundaries
+  - Added fallback system for robust operation across different music styles
 
 # User Preferences
 

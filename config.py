@@ -50,9 +50,20 @@ class Config:
         # Beat Detection Configuration
         self.DEFAULT_START_BPM = float(os.getenv('DEFAULT_START_BPM', '120.0'))
         self.BEAT_TIGHTNESS = int(os.getenv('BEAT_TIGHTNESS', '100'))
-        self.MIN_BEAT_SEGMENTS = int(os.getenv('MIN_BEAT_SEGMENTS', '4'))
-        self.MAX_BEAT_SEGMENTS = int(os.getenv('MAX_BEAT_SEGMENTS', '64'))
-        self.SEGMENT_FADE_MS = int(os.getenv('SEGMENT_FADE_MS', '10'))  # Fade in/out for segments
+        
+        # Smart Segmentation Configuration - Musical segments, not tiny beat clips
+        self.MIN_SEGMENT_MEASURES = int(os.getenv('MIN_SEGMENT_MEASURES', '4'))  # 4 measures minimum
+        self.MAX_SEGMENT_MEASURES = int(os.getenv('MAX_SEGMENT_MEASURES', '16'))  # 16 measures maximum  
+        self.PREFERRED_SEGMENT_MEASURES = int(os.getenv('PREFERRED_SEGMENT_MEASURES', '8'))  # 8 measures ideal
+        self.TIME_SIGNATURE = int(os.getenv('TIME_SIGNATURE', '4'))  # 4/4 time signature
+        
+        # Dynamics and Structure Detection
+        self.DYNAMICS_SENSITIVITY = float(os.getenv('DYNAMICS_SENSITIVITY', '0.3'))  # How much dynamics change triggers new segment
+        self.STRUCTURAL_CHANGE_THRESHOLD = float(os.getenv('STRUCTURAL_CHANGE_THRESHOLD', '0.4'))  # Spectral change threshold
+        self.MIN_SEGMENT_DURATION_SECONDS = float(os.getenv('MIN_SEGMENT_DURATION_SECONDS', '8.0'))  # 8 seconds minimum
+        self.MAX_SEGMENT_DURATION_SECONDS = float(os.getenv('MAX_SEGMENT_DURATION_SECONDS', '32.0'))  # 32 seconds maximum
+        
+        self.SEGMENT_FADE_MS = int(os.getenv('SEGMENT_FADE_MS', '50'))  # Longer fade for musical segments
         
         # Sample Pack Configuration
         self.PACK_NAME_PREFIX = os.getenv('PACK_NAME_PREFIX', 'AutoPack')
@@ -116,11 +127,18 @@ class Config:
         if self.MAX_AUDIO_DURATION_SECONDS <= self.MIN_AUDIO_DURATION_SECONDS:
             errors.append("MAX_AUDIO_DURATION_SECONDS must be greater than MIN_AUDIO_DURATION_SECONDS")
         
-        if self.MIN_BEAT_SEGMENTS <= 0:
-            errors.append("MIN_BEAT_SEGMENTS must be positive")
+        # Validate segmentation settings
+        if self.MIN_SEGMENT_MEASURES <= 0:
+            self.MIN_SEGMENT_MEASURES = 4
         
-        if self.MAX_BEAT_SEGMENTS <= self.MIN_BEAT_SEGMENTS:
-            errors.append("MAX_BEAT_SEGMENTS must be greater than MIN_BEAT_SEGMENTS")
+        if self.MAX_SEGMENT_MEASURES <= self.MIN_SEGMENT_MEASURES:
+            self.MAX_SEGMENT_MEASURES = max(self.MIN_SEGMENT_MEASURES + 1, 16)
+        
+        if self.MIN_SEGMENT_DURATION_SECONDS <= 0:
+            self.MIN_SEGMENT_DURATION_SECONDS = 8.0
+        
+        if self.MAX_SEGMENT_DURATION_SECONDS <= self.MIN_SEGMENT_DURATION_SECONDS:
+            self.MAX_SEGMENT_DURATION_SECONDS = max(self.MIN_SEGMENT_DURATION_SECONDS + 1, 32.0)
         
         # Validate enum values
         if self.SCHEDULE_TYPE not in ['cron', 'interval']:

@@ -294,78 +294,84 @@ class AudioProcessor:
             return {'rhythm_complexity': 0.0, 'onset_density': 0.0}
     
     def segment_audio(self, audio_path: str, analysis: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
-        """Segment audio into individual beats/samples"""
+        """Intelligently segment audio into musical phrases suitable for beat pads and DAWs"""
         try:
-            self.logger.info(f"Segmenting audio: {audio_path}")
+            self.logger.info(f"🎵 Creating intelligent musical segments from: {audio_path}")
             
-            beat_times = analysis.get('beat_times', [])
-            if not beat_times:
-                self.logger.error("No beats found for segmentation")
-                return None
+            # Load audio data
+            y, sr = librosa.load(audio_path, sr=self.config.LIBROSA_SAMPLE_RATE)
+            audio_pydub = AudioSegment.from_file(audio_path)
             
-            # Validate beat count
-            if len(beat_times) < self.config.MIN_BEAT_SEGMENTS:
-                self.logger.warning(f"Too few beats for segmentation: {len(beat_times)}")
-                return None
+            beat_times = np.array(analysis.get('beat_times', []))
+            downbeat_times = np.array(analysis.get('downbeat_times', []))
+            tempo = analysis.get('tempo', self.config.DEFAULT_START_BPM)
             
-            if len(beat_times) > self.config.MAX_BEAT_SEGMENTS:
-                self.logger.info(f"Limiting segments to {self.config.MAX_BEAT_SEGMENTS} beats")
-                beat_times = beat_times[:self.config.MAX_BEAT_SEGMENTS]
+            if len(beat_times) < 8:  # Need at least 2 measures
+                self.logger.warning(f"Not enough beats for intelligent segmentation: {len(beat_times)}")
+                return self._fallback_segmentation(audio_pydub, beat_times, analysis, audio_path)
             
-            # Load audio for segmentation
-            audio = AudioSegment.from_file(audio_path)
+            # Find intelligent segment boundaries
+            segment_boundaries = self._find_musical_boundaries(y, sr, beat_times, downbeat_times, tempo)
             
+            # Create segments
             segments = []
             base_name = Path(audio_path).stem
             
-            for i, beat_time in enumerate(beat_times):
+            for i, (start_time, end_time) in enumerate(segment_boundaries):
                 try:
-                    # Calculate segment boundaries
-                    start_ms = int(beat_time * 1000)
+                    # Convert to milliseconds for PyDub
+                    start_ms = int(start_time * 1000)
+                    end_ms = int(end_time * 1000)
+                    duration = end_time - start_time
                     
-                    # Determine end time (next beat or end of file)
-                    if i < len(beat_times) - 1:
-                        end_ms = int(beat_times[i + 1] * 1000)
-                    else:
-                        end_ms = len(audio)
-                    
-                    # Skip very short segments
-                    if end_ms - start_ms < 100:  # Less than 100ms
+                    # Skip segments outside duration range
+                    if (duration < self.config.MIN_SEGMENT_DURATION_SECONDS or 
+                        duration > self.config.MAX_SEGMENT_DURATION_SECONDS):
                         continue
                     
-                    # Extract segment with fade in/out
-                    segment = audio[start_ms:end_ms]
+                    # Extract audio segment
+                    segment_audio = audio_pydub[start_ms:end_ms]
                     
+                    # Add fade in/out for smooth transitions
                     if self.config.SEGMENT_FADE_MS > 0:
-                        fade_duration = min(self.config.SEGMENT_FADE_MS, len(segment) // 4)
-                        segment = segment.fade_in(fade_duration).fade_out(fade_duration)
+                        fade_duration = min(self.config.SEGMENT_FADE_MS, len(segment_audio) // 8)
+                        segment_audio = segment_audio.fade_in(fade_duration).fade_out(fade_duration)
                     
-                    # Create segment info
+                    # Calculate musical properties
+                    measures = self._calculate_measures_in_segment(start_time, end_time, tempo)
+                    segment_type = self._classify_musical_segment(y[int(start_time*sr):int(end_time*sr)], sr)
+                    
                     segment_info = {
                         'index': i,
-                        'name': f"{base_name}_beat_{i+1:03d}",
-                        'start_time': beat_time,
-                        'end_time': beat_times[i + 1] if i < len(beat_times) - 1 else analysis['duration'],
-                        'duration': (end_ms - start_ms) / 1000,
-                        'audio_segment': segment,
-                        'tempo': analysis.get('tempo', 0),
+                        'name': f"{base_name}_{segment_type}_{i+1:02d}",
+                        'start_time': start_time,
+                        'end_time': end_time,
+                        'duration': duration,
+                        'measures': measures,
+                        'audio_segment': segment_audio,
+                        'segment_type': segment_type,
+                        'tempo': tempo,
                         'key': analysis.get('key', 'Unknown'),
-                        'energy': self._calculate_segment_energy(segment),
-                        'has_kick': self._detect_kick_in_segment(segment),
-                        'has_snare': self._detect_snare_in_segment(segment)
+                        'energy': self._calculate_segment_energy(segment_audio),
+                        'dynamics_profile': self._analyze_segment_dynamics(y[int(start_time*sr):int(end_time*sr)])
                     }
                     
                     segments.append(segment_info)
+                    self.logger.info(f"✅ Segment {i+1}: {duration:.1f}s ({measures} measures) - {segment_type}")
                     
                 except Exception as e:
                     self.logger.error(f"Error processing segment {i}: {str(e)}")
                     continue
             
-            self.logger.info(f"Successfully segmented into {len(segments)} beats")
+            if not segments:
+                self.logger.warning("No valid musical segments created, using fallback")
+                return self._fallback_segmentation(audio_pydub, beat_times, analysis, audio_path)
+            
+            self.logger.info(f"🎼 Successfully created {len(segments)} musical segments (avg: {np.mean([s['duration'] for s in segments]):.1f}s)")
             return segments
             
         except Exception as e:
-            self.logger.error(f"Error segmenting audio: {str(e)}")
+            self.logger.error(f"Error in intelligent segmentation: {str(e)}")
             return None
     
     def _calculate_segment_energy(self, segment: AudioSegment) -> float:
@@ -472,3 +478,230 @@ class AudioProcessor:
         except Exception as e:
             self.logger.error(f"Error exporting segment to {output_path}: {str(e)}")
             return False
+    
+    # NEW INTELLIGENT SEGMENTATION METHODS
+    
+    def _find_musical_boundaries(self, y: np.ndarray, sr: int, beat_times: np.ndarray, 
+                               downbeat_times: np.ndarray, tempo: float) -> List[tuple]:
+        """Find intelligent segment boundaries based on musical structure and dynamics"""
+        try:
+            beats_per_measure = self.config.TIME_SIGNATURE
+            
+            # Use downbeats if available, otherwise create measure boundaries from beats
+            if len(downbeat_times) >= 2:
+                measure_starts = downbeat_times
+                self.logger.info(f"Using {len(measure_starts)} detected downbeats")
+            else:
+                measure_starts = beat_times[::beats_per_measure]
+                self.logger.info(f"Created {len(measure_starts)} measure boundaries")
+            
+            # Find dynamics and spectral changes
+            dynamics_changes = self._find_dynamics_changes(y, sr)
+            spectral_changes = self._find_spectral_changes(y, sr)
+            
+            # Combine boundaries
+            all_boundaries = np.concatenate([measure_starts, dynamics_changes, spectral_changes])
+            all_boundaries = np.unique(np.sort(all_boundaries))
+            
+            # Create segments with preferred lengths
+            segments = []
+            i = 0
+            while i < len(all_boundaries) - 1:
+                start_time = all_boundaries[i]
+                
+                # Find end time based on preferred segment length
+                ideal_duration = (self.config.PREFERRED_SEGMENT_MEASURES * beats_per_measure * 60) / tempo
+                ideal_end = start_time + ideal_duration
+                
+                # Find best end boundary
+                end_candidates = all_boundaries[all_boundaries > start_time]
+                end_candidates = end_candidates[end_candidates <= start_time + self.config.MAX_SEGMENT_DURATION_SECONDS]
+                
+                if len(end_candidates) > 0:
+                    # Choose boundary closest to ideal duration
+                    end_time = end_candidates[np.argmin(np.abs(end_candidates - ideal_end))]
+                else:
+                    end_time = min(len(y) / sr, start_time + self.config.MAX_SEGMENT_DURATION_SECONDS)
+                
+                duration = end_time - start_time
+                if (self.config.MIN_SEGMENT_DURATION_SECONDS <= duration <= 
+                    self.config.MAX_SEGMENT_DURATION_SECONDS):
+                    segments.append((start_time, end_time))
+                
+                # Move to next boundary after current segment
+                next_boundaries = all_boundaries[all_boundaries > end_time]
+                if len(next_boundaries) > 0:
+                    i = np.where(all_boundaries == next_boundaries[0])[0][0]
+                else:
+                    break
+            
+            return segments
+            
+        except Exception as e:
+            self.logger.error(f"Error finding boundaries: {str(e)}")
+            return self._create_simple_measure_segments(beat_times, tempo)
+    
+    def _find_dynamics_changes(self, y: np.ndarray, sr: int) -> np.ndarray:
+        """Find significant volume changes"""
+        try:
+            hop_length = sr // 10
+            rms = librosa.feature.rms(y=y, hop_length=hop_length)[0]
+            
+            # Simple smoothing without scipy
+            window_size = 5
+            if len(rms) > window_size:
+                rms_smooth = np.convolve(rms, np.ones(window_size)/window_size, mode='same')
+            else:
+                rms_smooth = rms
+            
+            # Find significant changes
+            rms_diff = np.abs(np.diff(rms_smooth))
+            change_threshold = self.config.DYNAMICS_SENSITIVITY * np.std(rms_diff)
+            change_indices = np.where(rms_diff > change_threshold)[0]
+            
+            return librosa.frames_to_time(change_indices, sr=sr, hop_length=hop_length)
+            
+        except Exception as e:
+            self.logger.error(f"Error in dynamics analysis: {str(e)}")
+            return np.array([])
+    
+    def _find_spectral_changes(self, y: np.ndarray, sr: int) -> np.ndarray:
+        """Find spectral content changes"""
+        try:
+            hop_length = sr // 10
+            chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop_length)
+            spectral_centroid = librosa.feature.spectral_centroid(y=y, sr=sr, hop_length=hop_length)[0]
+            
+            # Combine features
+            combined_features = np.vstack([chroma, spectral_centroid.reshape(1, -1)])
+            
+            # Calculate simple correlation-based distance
+            distances = []
+            for i in range(combined_features.shape[1] - 1):
+                corr = np.corrcoef(combined_features[:, i], combined_features[:, i + 1])[0, 1]
+                distances.append(1 - abs(corr) if not np.isnan(corr) else 1.0)
+            
+            distances = np.array(distances)
+            change_threshold = self.config.STRUCTURAL_CHANGE_THRESHOLD
+            change_indices = np.where(distances > change_threshold)[0]
+            
+            return librosa.frames_to_time(change_indices, sr=sr, hop_length=hop_length)
+            
+        except Exception as e:
+            self.logger.error(f"Error in spectral analysis: {str(e)}")
+            return np.array([])
+    
+    def _create_simple_measure_segments(self, beat_times: np.ndarray, tempo: float) -> List[tuple]:
+        """Simple fallback segmentation"""
+        segments = []
+        beats_per_measure = self.config.TIME_SIGNATURE
+        
+        for i in range(0, len(beat_times) - beats_per_measure, beats_per_measure):
+            start_time = beat_times[i]
+            measures_to_include = self.config.PREFERRED_SEGMENT_MEASURES
+            end_beat_idx = min(i + (measures_to_include * beats_per_measure), len(beat_times) - 1)
+            end_time = beat_times[end_beat_idx]
+            
+            duration = end_time - start_time
+            if (self.config.MIN_SEGMENT_DURATION_SECONDS <= duration <= 
+                self.config.MAX_SEGMENT_DURATION_SECONDS):
+                segments.append((start_time, end_time))
+        
+        return segments
+    
+    def _calculate_measures_in_segment(self, start_time: float, end_time: float, tempo: float) -> int:
+        """Calculate measures in segment"""
+        duration = end_time - start_time
+        beats_per_second = tempo / 60.0
+        total_beats = duration * beats_per_second
+        measures = total_beats / self.config.TIME_SIGNATURE
+        return max(1, round(measures))
+    
+    def _classify_musical_segment(self, y: np.ndarray, sr: int) -> str:
+        """Classify segment type"""
+        try:
+            if len(y) < sr * 0.5:
+                return "short"
+            
+            rms = np.sqrt(np.mean(y ** 2))
+            spectral_centroid = np.mean(librosa.feature.spectral_centroid(y=y, sr=sr)[0])
+            zcr = np.mean(librosa.feature.zero_crossing_rate(y)[0])
+            
+            if rms > 0.1 and zcr > 0.15:
+                return "percussive"
+            elif rms > 0.05 and spectral_centroid > 2000:
+                return "melodic"
+            elif rms > 0.03:
+                return "harmonic"
+            else:
+                return "ambient"
+                
+        except Exception as e:
+            self.logger.error(f"Error classifying segment: {str(e)}")
+            return "unknown"
+    
+    def _analyze_segment_dynamics(self, y: np.ndarray) -> Dict[str, float]:
+        """Analyze segment dynamics"""
+        try:
+            rms = librosa.feature.rms(y=y)[0]
+            return {
+                'peak_energy': float(np.max(rms)),
+                'avg_energy': float(np.mean(rms)),
+                'energy_variance': float(np.var(rms)),
+                'dynamic_range': float(np.max(rms) - np.min(rms))
+            }
+        except:
+            return {'peak_energy': 0, 'avg_energy': 0, 'energy_variance': 0, 'dynamic_range': 0}
+    
+    def _fallback_segmentation(self, audio: AudioSegment, beat_times: np.ndarray, 
+                             analysis: Dict[str, Any], audio_path: str) -> List[Dict[str, Any]]:
+        """Fallback to multi-beat segments"""
+        try:
+            segments = []
+            base_name = Path(audio_path).stem
+            tempo = analysis.get('tempo', self.config.DEFAULT_START_BPM)
+            beats_per_segment = 8  # 2 measures
+            
+            for i in range(0, len(beat_times) - beats_per_segment, beats_per_segment // 2):
+                start_time = beat_times[i]
+                end_idx = min(i + beats_per_segment, len(beat_times) - 1)
+                end_time = beat_times[end_idx]
+                
+                duration = end_time - start_time
+                if duration < self.config.MIN_SEGMENT_DURATION_SECONDS:
+                    continue
+                
+                start_ms = int(start_time * 1000)
+                end_ms = int(end_time * 1000)
+                segment_audio = audio[start_ms:end_ms]
+                
+                if self.config.SEGMENT_FADE_MS > 0:
+                    fade_duration = min(self.config.SEGMENT_FADE_MS, len(segment_audio) // 8)
+                    segment_audio = segment_audio.fade_in(fade_duration).fade_out(fade_duration)
+                
+                measures = self._calculate_measures_in_segment(start_time, end_time, tempo)
+                
+                segment_info = {
+                    'index': len(segments),
+                    'name': f"{base_name}_phrase_{len(segments)+1:02d}",
+                    'start_time': start_time,
+                    'end_time': end_time,
+                    'duration': duration,
+                    'measures': measures,
+                    'audio_segment': segment_audio,
+                    'segment_type': 'phrase',
+                    'tempo': tempo,
+                    'key': analysis.get('key', 'Unknown'),
+                    'energy': self._calculate_segment_energy(segment_audio),
+                    'dynamics_profile': {}
+                }
+                
+                segments.append(segment_info)
+                if len(segments) >= 20:
+                    break
+            
+            return segments
+            
+        except Exception as e:
+            self.logger.error(f"Error in fallback segmentation: {str(e)}")
+            return []
