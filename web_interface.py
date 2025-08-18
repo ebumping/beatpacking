@@ -50,6 +50,11 @@ def create_app(bot_instance=None):
                                  error=f"Error loading dashboard: {str(e)}",
                                  config=config)
     
+    @app.route('/favicon.ico')
+    def favicon():
+        """Serve favicon or return 204 No Content"""
+        return '', 204
+    
     @app.route('/api/status')
     def api_status():
         """API endpoint for bot status"""
