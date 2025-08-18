@@ -139,11 +139,15 @@ class DriveMonitor:
             return []
             
         try:
-            self.logger.info("Checking for new audio files in Google Drive...")
-            
             # Get list of processed files
             processed_files = self._load_processed_files()
             processed_ids = set(processed_files.keys())
+            is_initial_run = len(processed_ids) == 0
+            
+            if is_initial_run:
+                self.logger.info("🔍 INITIAL RUN: Scanning Google Drive for ALL existing audio files...")
+            else:
+                self.logger.info("🔍 Checking for NEW audio files in Google Drive...")
             
             # Build query for audio files - construct proper OR conditions
             extension_queries = []
@@ -155,42 +159,95 @@ class DriveMonitor:
             # Limit to specific folder if configured
             if self.config.DRIVE_FOLDER_ID:
                 query += f" and parents in '{self.config.DRIVE_FOLDER_ID}'"
+                self.logger.info(f"📁 Searching within specific folder: {self.config.DRIVE_FOLDER_ID}")
+            else:
+                self.logger.info("📁 Searching entire Google Drive")
             
             # Exclude packs folder
             if self.packs_folder_id:
                 query += f" and parents not in '{self.packs_folder_id}'"
             
-            # Get files
-            results = self.service.files().list(
-                q=query,
-                fields='files(id, name, modifiedTime, size, mimeType)',
-                orderBy='modifiedTime desc',
-                pageSize=50
-            ).execute()
+            self.logger.info(f"🔎 Google Drive query: {query}")
             
-            files = results.get('files', []) if results else []
+            # Get files with pagination to ensure we see all files
+            all_files = []
+            page_token = None
+            page_count = 0
+            
+            while True:
+                page_count += 1
+                self.logger.info(f"📄 Fetching page {page_count} of results...")
+                
+                request_params = {
+                    'q': query,
+                    'fields': 'files(id, name, modifiedTime, size, mimeType, parents), nextPageToken',
+                    'orderBy': 'modifiedTime desc',
+                    'pageSize': 100  # Increased from 50 to get more files per page
+                }
+                
+                if page_token:
+                    request_params['pageToken'] = page_token
+                
+                results = self.service.files().list(**request_params).execute()
+                
+                if not results:
+                    self.logger.warning("⚠️ No results returned from Google Drive API")
+                    break
+                    
+                files = results.get('files', [])
+                all_files.extend(files)
+                
+                self.logger.info(f"📋 Page {page_count}: Found {len(files)} audio files")
+                
+                page_token = results.get('nextPageToken')
+                if not page_token:
+                    break
+                    
+                if page_count > 10:  # Safety limit
+                    self.logger.warning("⚠️ Reached page limit (10), may be more files available")
+                    break
+            
+            self.logger.info(f"📊 TOTAL FILES FOUND: {len(all_files)} audio files in Google Drive")
+            
+            # Process files and check which ones are new
             new_files = []
+            already_processed = []
+            invalid_files = []
             
-            for file in files:
+            for file in all_files:
                 file_id = file['id']
                 file_name = file['name']
                 
                 # Skip if already processed
                 if file_id in processed_ids:
+                    already_processed.append(file_name)
                     continue
                 
                 # Validate file
                 if self._validate_audio_file(file):
                     new_files.append(file)
-                    self.logger.info(f"Found new audio file: {file_name}")
+                    self.logger.info(f"✅ NEW FILE: {file_name} (ID: {file_id})")
                 else:
-                    self.logger.debug(f"Skipping invalid audio file: {file_name}")
+                    invalid_files.append(file_name)
+                    self.logger.debug(f"❌ INVALID: {file_name} (doesn't meet criteria)")
             
-            self.logger.info(f"Found {len(new_files)} new audio files to process")
+            # Summary logging
+            self.logger.info("="*60)
+            self.logger.info("📋 DISCOVERY SUMMARY:")
+            self.logger.info(f"📂 Total audio files found: {len(all_files)}")
+            self.logger.info(f"🆕 New files to process: {len(new_files)}")
+            self.logger.info(f"✅ Already processed: {len(already_processed)}")
+            self.logger.info(f"❌ Invalid/skipped: {len(invalid_files)}")
+            self.logger.info("="*60)
+            
+            if is_initial_run and len(all_files) > 0:
+                self.logger.info("🎉 Initial scan complete! All existing files have been discovered.")
+            
             return new_files
             
         except Exception as e:
             self.logger.error(f"Error checking for new files: {str(e)}")
+            self.logger.error(f"Full error details: {repr(e)}")
             return []
     
     def _validate_audio_file(self, file: Dict[str, Any]) -> bool:

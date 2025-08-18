@@ -164,6 +164,23 @@ def create_app(bot_instance=None):
             logger.error(f"Error handling config request: {str(e)}")
             return jsonify({'error': str(e)})
     
+    @app.route('/api/scan-files', methods=['POST'])
+    def api_scan_files():
+        """Manually trigger file discovery scan"""
+        try:
+            if not app.bot:
+                return jsonify({'error': 'Bot instance not available'}), 500
+            
+            # Trigger file discovery
+            logger.info("Manual file scan triggered via API")
+            app.bot.process_audio_files()
+            
+            return jsonify({'success': True, 'message': 'File scan initiated'})
+            
+        except Exception as e:
+            logger.error(f"Error during manual file scan: {str(e)}")
+            return jsonify({'error': str(e)}), 500
+    
     @app.route('/api/system-info')
     def api_system_info():
         """Get system information"""

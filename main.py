@@ -184,7 +184,7 @@ class AudioProcessingBot:
             
             # Run once immediately if configured
             if self.config.RUN_ON_STARTUP:
-                self.logger.info("Running initial processing on startup...")
+                self.logger.info("🚀 Running initial processing on startup...")
                 self.process_audio_files()
             
             self.logger.info("Starting scheduler... Press Ctrl+C to stop")
