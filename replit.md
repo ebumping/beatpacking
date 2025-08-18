@@ -88,6 +88,11 @@ This is a Google Drive Audio Processing Bot that automatically monitors a Google
   - **45s-5min SECTIONS**: Much longer segments for complete musical ideas
   - **2-5 SEGMENTS**: Per 10-minute mix instead of 30+ small pieces
   - **CLEANER NAMING**: Simplified pale-strata-{genre}{number}.wav format
+- ✅ **FINAL**: Earth-shaking changes only (August 18, 2025)
+  - **60s-10min SECTIONS**: Ultra-long segments for complete song sections
+  - **6.0x THRESHOLD**: Massive detection threshold = only biggest structural changes
+  - **SIMPLIFIED DETECTION**: Only RMS energy analysis with heavy smoothing
+  - **TARGET: ~20 SAMPLES**: Instead of 40+ micro-segments per 10-minute mix
 
 # User Preferences
 

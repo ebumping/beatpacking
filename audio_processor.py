@@ -786,38 +786,34 @@ class AudioProcessor:
             return self._create_simple_measure_segments(beat_times, tempo)
     
     def _find_musical_phrases(self, y: np.ndarray, sr: int, tempo: float) -> np.ndarray:
-        """Detect complete musical phrases and natural break points for live mixes"""
+        """Detect only major structural changes - very conservative approach"""
         try:
-            # Multi-layered analysis for live mix detection
-            hop_length = sr // 10  # Higher resolution for mix analysis
+            # Much lower resolution to avoid micro-changes
+            hop_length = sr // 2  # Much lower resolution for major changes only
             
-            # 1. Harmonic change detection (chord progressions, key changes)
-            chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop_length)
-            
-            # 2. Spectral features for mix transitions
-            spectral_centroid = librosa.feature.spectral_centroid(y=y, sr=sr, hop_length=hop_length)[0]
-            spectral_rolloff = librosa.feature.spectral_rolloff(y=y, sr=sr, hop_length=hop_length)[0]
-            
-            # 3. Energy analysis for drops, builds, breakdowns
+            # Only use RMS energy for major structural detection
             rms = librosa.feature.rms(y=y, hop_length=hop_length)[0]
             
-            # Find musical phrase boundaries using multiple indicators
-            harmonic_changes = self._detect_harmonic_changes(chroma)
-            energy_transitions = self._detect_energy_transitions(rms, tempo)
-            spectral_shifts = self._detect_spectral_shifts(spectral_centroid, spectral_rolloff)
+            # Smooth heavily to eliminate small variations
+            window_size = max(10, int(tempo / 60 * 8))  # ~8 seconds window
+            rms_smooth = np.convolve(rms, np.ones(window_size)/window_size, mode='same')
             
-            # Combine all change detection methods
-            all_changes = np.concatenate([harmonic_changes, energy_transitions, spectral_shifts])
+            # Find only the most dramatic energy changes
+            energy_diff = np.abs(np.diff(rms_smooth))
+            
+            # Extremely high threshold - only the biggest changes
+            threshold = np.mean(energy_diff) + 6.0 * np.std(energy_diff)  # Massive threshold
+            major_changes = np.where(energy_diff > threshold)[0]
             
             # Convert frame indices to time
-            phrase_times = librosa.frames_to_time(all_changes, sr=sr, hop_length=hop_length)
+            phrase_times = librosa.frames_to_time(major_changes, sr=sr, hop_length=hop_length)
             phrase_times = np.unique(np.sort(phrase_times))
             
-            self.logger.debug(f"Found {len(phrase_times)} musical phrase boundaries from live mix analysis")
+            self.logger.debug(f"Found {len(phrase_times)} MAJOR structural boundaries only")
             return phrase_times
             
         except Exception as e:
-            self.logger.error(f"Error detecting musical phrases: {str(e)}")
+            self.logger.error(f"Error detecting major structural changes: {str(e)}")
             return np.array([])
     
     def _detect_harmonic_changes(self, chroma: np.ndarray) -> np.ndarray:
@@ -941,9 +937,9 @@ class AudioProcessor:
             min_duration = self.config.MIN_SEGMENT_DURATION_SECONDS
             max_duration = self.config.MAX_SEGMENT_DURATION_SECONDS
             
-            # Much longer sections for user chopping - focus on complete song sections
-            # Medium: 45-90s (full verses/choruses), Long: 90-180s (multiple sections), Very Long: 180-300s (almost full songs)
-            preferred_lengths = [45, 60, 90, 120, 180, 240, 300]
+            # Ultra-long sections for user chopping - focus on complete song/mix sections
+            # Long: 60-120s (multiple verses/choruses), Very Long: 120-300s (song sections), Ultra Long: 300-600s (almost entire mixes)
+            preferred_lengths = [60, 90, 120, 180, 240, 300, 420, 600]
             
             i = 0
             while i < len(boundaries) - 1:
@@ -954,8 +950,8 @@ class AudioProcessor:
                 best_score = float('inf')
                 best_reason = "default"
                 
-                # Look ahead to find natural musical endings
-                for j in range(i + 1, min(i + 12, len(boundaries))):  # Look ahead up to 12 boundaries
+                # Look ahead to find natural musical endings - much more aggressive combining
+                for j in range(i + 1, min(i + 20, len(boundaries))):  # Look ahead up to 20 boundaries for longer sections
                     end_time = boundaries[j]
                     duration = end_time - start_time
                     
@@ -1021,10 +1017,10 @@ class AudioProcessor:
             boundary_penalty = boundary_span * 0.1  # Small penalty for spanning many boundaries
             score += boundary_penalty
             
-            # 4. Strong bonus for very long, complete sections
-            very_long_sections = [60, 90, 120, 180, 240]  # Very long sections for user chopping
-            if any(abs(duration - ideal) <= 10.0 for ideal in very_long_sections):
-                score -= 20.0  # Very strong bonus for very long sections
+            # 4. Massive bonus for ultra-long, complete sections
+            ultra_long_sections = [120, 180, 240, 300, 420]  # Ultra-long sections for user chopping
+            if any(abs(duration - ideal) <= 15.0 for ideal in ultra_long_sections):
+                score -= 50.0  # Massive bonus for ultra-long sections
             
             # 5. Slight preference for variety in segment lengths
             variety_bonus = abs(duration - 12) * 0.1  # Slight bonus for not being exactly 12s
