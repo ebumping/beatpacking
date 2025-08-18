@@ -817,21 +817,21 @@ class AudioProcessor:
     def _find_musical_phrases(self, y: np.ndarray, sr: int, tempo: float) -> np.ndarray:
         """Detect only major structural changes - very conservative approach"""
         try:
-            # Much lower resolution to avoid micro-changes
-            hop_length = sr // 2  # Much lower resolution for major changes only
+            # ULTRA low resolution to avoid any small changes
+            hop_length = sr * 2  # Extremely low resolution - only massive structural changes
             
             # Only use RMS energy for major structural detection
             rms = librosa.feature.rms(y=y, hop_length=hop_length)[0]
             
-            # Smooth heavily to eliminate small variations
-            window_size = max(10, int(tempo / 60 * 8))  # ~8 seconds window
+            # MASSIVE smoothing to eliminate all small variations
+            window_size = max(50, int(tempo / 60 * 30))  # ~30 seconds window
             rms_smooth = np.convolve(rms, np.ones(window_size)/window_size, mode='same')
             
             # Find only the most dramatic energy changes
             energy_diff = np.abs(np.diff(rms_smooth))
             
-            # Extremely high threshold - only the biggest changes
-            threshold = np.mean(energy_diff) + 6.0 * np.std(energy_diff)  # Massive threshold
+            # ULTRA-MASSIVE threshold - only earth-shaking changes  
+            threshold = np.mean(energy_diff) + 15.0 * np.std(energy_diff)  # Absolutely massive threshold
             major_changes = np.where(energy_diff > threshold)[0]
             
             # Convert frame indices to time
@@ -945,8 +945,8 @@ class AudioProcessor:
             # Combine changes
             combined_change = energy_diff + (spectral_diff / np.max(spectral_diff) * np.max(energy_diff))
             
-            # Find significant structural changes
-            change_threshold = np.mean(combined_change) + 2.0 * np.std(combined_change)
+            # Find only MASSIVE structural changes - ultra-conservative
+            change_threshold = np.mean(combined_change) + 10.0 * np.std(combined_change)  # Ultra-massive threshold
             structural_boundaries = np.where(combined_change > change_threshold)[0]
             
             # Convert to time

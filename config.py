@@ -60,8 +60,8 @@ class Config:
         self.TIME_SIGNATURE = int(os.getenv('TIME_SIGNATURE', '4'))  # 4/4 time signature
         
         # Ultra-Conservative Segmentation - Massive Sections Only  
-        self.DYNAMICS_SENSITIVITY = float(os.getenv('DYNAMICS_SENSITIVITY', '0.99'))  # Almost never cut
-        self.STRUCTURAL_CHANGE_THRESHOLD = float(os.getenv('STRUCTURAL_CHANGE_THRESHOLD', '0.99'))  # Only detect earth-shaking changes
+        self.DYNAMICS_SENSITIVITY = float(os.getenv('DYNAMICS_SENSITIVITY', '10.0'))  # Almost never cut
+        self.STRUCTURAL_CHANGE_THRESHOLD = float(os.getenv('STRUCTURAL_CHANGE_THRESHOLD', '10.0'))  # Only detect earth-shaking changes
         self.MIN_SEGMENT_DURATION_SECONDS = float(os.getenv('MIN_SEGMENT_DURATION_SECONDS', '120.0'))  # 2 minutes minimum (doubled)
         self.MAX_SEGMENT_DURATION_SECONDS = float(os.getenv('MAX_SEGMENT_DURATION_SECONDS', '600.0'))  # 10 minutes maximum
         
