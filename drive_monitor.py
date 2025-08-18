@@ -314,19 +314,30 @@ class DriveMonitor:
             # Check file extension
             extension = Path(file_name).suffix.lower().lstrip('.')
             if extension not in self.config.SUPPORTED_AUDIO_FORMATS:
+                self.logger.info(f"❌ Skipping {file_name}: Unsupported format '{extension}'")
                 return False
             
-            # Check file size (rough duration estimate)
-            # Assume average of 1MB per minute for compressed audio
-            estimated_duration = file_size / (1024 * 1024) * 60
+            # More realistic file size estimation based on format
+            # WAV/FLAC: ~10MB per minute, MP3/M4A: ~1MB per minute, OGG: ~2MB per minute
+            if extension in ['wav', 'flac', 'aiff']:
+                estimated_duration = file_size / (1024 * 1024) * 6  # 6 seconds per MB for uncompressed
+            elif extension in ['mp3', 'm4a']:
+                estimated_duration = file_size / (1024 * 1024) * 60  # 60 seconds per MB for compressed
+            else:  # ogg and others
+                estimated_duration = file_size / (1024 * 1024) * 30  # 30 seconds per MB for mid compression
             
-            if estimated_duration < self.config.MIN_AUDIO_DURATION_SECONDS:
-                self.logger.debug(f"File too short: {file_name} (~{estimated_duration:.1f}s)")
+            # Be more lenient with file size validation since it's just an estimate
+            # Only reject files that are clearly too small or huge
+            if file_size < 1024 * 100:  # Less than 100KB is definitely too small
+                self.logger.info(f"❌ Skipping {file_name}: File too small ({file_size} bytes)")
                 return False
             
-            if estimated_duration > self.config.MAX_AUDIO_DURATION_SECONDS:
-                self.logger.debug(f"File too long: {file_name} (~{estimated_duration:.1f}s)")
+            if file_size > 1024 * 1024 * 200:  # More than 200MB is probably too big
+                self.logger.info(f"❌ Skipping {file_name}: File too large ({file_size / (1024*1024):.1f}MB)")
                 return False
+            
+            # Log the estimation for debugging
+            self.logger.debug(f"✅ Validating {file_name}: {file_size / (1024*1024):.1f}MB, estimated ~{estimated_duration:.1f}s")
             
             return True
             
