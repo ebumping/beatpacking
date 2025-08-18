@@ -787,13 +787,11 @@ class AudioProcessor:
         try:
             beats_per_measure = self.config.TIME_SIGNATURE
             
-            # Use downbeats if available, otherwise create measure boundaries from beats
-            if len(downbeat_times) >= 2:
-                measure_starts = downbeat_times
-                self.logger.info(f"Using {len(measure_starts)} detected downbeats")
-            else:
-                measure_starts = beat_times[::beats_per_measure]
-                self.logger.info(f"Created {len(measure_starts)} measure boundaries")
+            # IGNORE downbeats - they create too many boundaries! Use much fewer boundaries
+            # Create very sparse measure boundaries for ultra-long segments
+            measures_per_segment = 32  # 32 measures = ~2+ minutes per segment
+            measure_starts = beat_times[::beats_per_measure * measures_per_segment]
+            self.logger.info(f"Created {len(measure_starts)} ultra-sparse measure boundaries (every {measures_per_segment} measures)")
             
             # Find major musical changes (phrases, sections, drops, builds)
             musical_phrases = self._find_musical_phrases(y, sr, tempo)
