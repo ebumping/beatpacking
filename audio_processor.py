@@ -9,9 +9,14 @@ from pathlib import Path
 from typing import Dict, List, Optional, Any, Tuple
 from pydub import AudioSegment
 import json
+import warnings
 
 from config import Config
 from utils.logger import Logger
+
+# Suppress specific NumPy warnings that occur during correlation calculations
+warnings.filterwarnings('ignore', category=RuntimeWarning, module='numpy')
+warnings.filterwarnings('ignore', message='invalid value encountered in divide')
 
 class AudioProcessor:
     """Handles audio analysis and segmentation using LibROSA"""
@@ -110,7 +115,13 @@ class AudioProcessor:
             # Calculate beat intervals and consistency
             beat_intervals = np.diff(beat_times)
             avg_beat_interval = np.mean(beat_intervals) if len(beat_intervals) > 0 else 0
-            beat_consistency = 1.0 - (np.std(beat_intervals) / avg_beat_interval) if avg_beat_interval > 0 else 0
+            
+            # Safe calculation of beat consistency to avoid division by zero
+            if avg_beat_interval > 0 and len(beat_intervals) > 1:
+                std_beat_interval = np.std(beat_intervals)
+                beat_consistency = max(0.0, 1.0 - (std_beat_interval / avg_beat_interval))
+            else:
+                beat_consistency = 0.0
             
             # Detect downbeats (estimate based on beat strength patterns)
             downbeat_info = self._detect_downbeats(onset_env, beat_frames, sr)
@@ -204,8 +215,18 @@ class AudioProcessor:
                 minor_rolled = np.roll(minor_profile, i)
                 
                 # Calculate correlations
-                major_corr = np.corrcoef(chroma_mean, major_rolled)[0, 1]
-                minor_corr = np.corrcoef(chroma_mean, minor_rolled)[0, 1]
+                # Safe correlation calculation with NaN handling
+                try:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore")
+                        major_corr_matrix = np.corrcoef(chroma_mean, major_rolled)
+                        minor_corr_matrix = np.corrcoef(chroma_mean, minor_rolled)
+                        
+                        major_corr = major_corr_matrix[0, 1] if not np.isnan(major_corr_matrix[0, 1]) else 0.0
+                        minor_corr = minor_corr_matrix[0, 1] if not np.isnan(minor_corr_matrix[0, 1]) else 0.0
+                except (ValueError, RuntimeWarning):
+                    major_corr = 0.0
+                    minor_corr = 0.0
                 
                 if major_corr > max_correlation:
                     max_correlation = major_corr
@@ -578,8 +599,15 @@ class AudioProcessor:
             # Calculate simple correlation-based distance
             distances = []
             for i in range(combined_features.shape[1] - 1):
-                corr = np.corrcoef(combined_features[:, i], combined_features[:, i + 1])[0, 1]
-                distances.append(1 - abs(corr) if not np.isnan(corr) else 1.0)
+                # Safe correlation calculation for spectral features
+                try:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore")
+                        corr_matrix = np.corrcoef(combined_features[:, i], combined_features[:, i + 1])
+                        corr = corr_matrix[0, 1] if not np.isnan(corr_matrix[0, 1]) else 0.0
+                        distances.append(1 - abs(corr))
+                except (ValueError, RuntimeWarning, IndexError):
+                    distances.append(1.0)  # Maximum distance for invalid correlation
             
             distances = np.array(distances)
             change_threshold = self.config.STRUCTURAL_CHANGE_THRESHOLD

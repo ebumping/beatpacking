@@ -22,6 +22,11 @@ This is a Google Drive Audio Processing Bot that automatically monitors a Google
   - Segments are now 4-16 measures long (8-32 seconds) suitable for DAWs and beat pads
   - Uses dynamics analysis, spectral changes, and musical structure for intelligent boundaries
   - Added fallback system for robust operation across different music styles
+- ✓ Fixed web interface issues with processed files and logs display
+- ✓ Added "Clear Processed Files" functionality for easy re-processing
+- ✓ Improved file validation with better logging and size estimation
+- ✓ Suppressed NumPy runtime warnings from LibROSA correlation calculations
+- ✓ Added safe error handling for audio analysis edge cases
 
 # User Preferences
 
