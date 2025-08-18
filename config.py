@@ -59,11 +59,11 @@ class Config:
         self.PREFERRED_SEGMENT_MEASURES = int(os.getenv('PREFERRED_SEGMENT_MEASURES', '16'))  # 16 measures ideal
         self.TIME_SIGNATURE = int(os.getenv('TIME_SIGNATURE', '4'))  # 4/4 time signature
         
-        # Dynamics and Structure Detection - More lenient to create longer segments
-        self.DYNAMICS_SENSITIVITY = float(os.getenv('DYNAMICS_SENSITIVITY', '0.5'))  # Higher threshold = longer segments
-        self.STRUCTURAL_CHANGE_THRESHOLD = float(os.getenv('STRUCTURAL_CHANGE_THRESHOLD', '0.6'))  # Higher threshold = longer segments
-        self.MIN_SEGMENT_DURATION_SECONDS = float(os.getenv('MIN_SEGMENT_DURATION_SECONDS', '15.0'))  # 15 seconds minimum
-        self.MAX_SEGMENT_DURATION_SECONDS = float(os.getenv('MAX_SEGMENT_DURATION_SECONDS', '60.0'))  # 60 seconds maximum
+        # Dynamics and Structure Detection - Tighter for beat pad ready segments
+        self.DYNAMICS_SENSITIVITY = float(os.getenv('DYNAMICS_SENSITIVITY', '0.3'))  # More sensitive = shorter, punchier segments
+        self.STRUCTURAL_CHANGE_THRESHOLD = float(os.getenv('STRUCTURAL_CHANGE_THRESHOLD', '0.4'))  # More sensitive = tighter boundaries  
+        self.MIN_SEGMENT_DURATION_SECONDS = float(os.getenv('MIN_SEGMENT_DURATION_SECONDS', '2.0'))  # 2 seconds minimum for beat pad hits
+        self.MAX_SEGMENT_DURATION_SECONDS = float(os.getenv('MAX_SEGMENT_DURATION_SECONDS', '8.0'))  # 8 seconds maximum for tight loops
         
         # Genre Detection Configuration
         self.ENABLE_GENRE_DETECTION = os.getenv('ENABLE_GENRE_DETECTION', 'true').lower() == 'true'
