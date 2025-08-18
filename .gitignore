@@ -4,10 +4,11 @@ credentials.json
 *.key
 *.pem
 
-# Temporary files
+# Temporary files and attachments
 temp/
 logs/
 processed_files.json
+attached_assets/
 
 # Python
 __pycache__/
