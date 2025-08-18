@@ -40,11 +40,12 @@ This is a Google Drive Audio Processing Bot that automatically monitors a Google
   - Reduced segmentation sensitivity to create longer, more musical phrases
   - Combined pack creation from multiple source files (15-50 segments per pack)
   - Better utilization of source material with advanced segment selection
-- ✅ **NEW**: Professional file naming system (August 18, 2025)
-  - Replaced timestamp-based names with clean "pale-strata-{genre}-beat{number}.wav" format
-  - Genre-based naming using improved genre classification
-  - Zero-padded beat numbers for proper sorting
-  - Fallback naming system for error handling
+- ✅ **NEW**: Creative pack and file naming system (August 18, 2025)
+  - Replaced boring genre names with fire creative naming system
+  - Pack names: "Electric_Beats_Collection_128_0818.zip" (tempo-influenced vibes)
+  - Sample names: "cosmic-wave-01.wav", "thunder-pulse-02.wav" (energy-based)
+  - Combined packs: "Ultimate_Vibes_Mega_25tracks_0818.zip"
+  - No more generic "Dubstep" or "Trap" - all names sound dope and professional
 - ✅ **MAJOR**: Professional beat pad ready samples (August 18, 2025)
   - **CRITICAL**: Automatic silence removal from beginning and end of all segments
   - **CRITICAL**: Perfect looping with musical grid snapping for seamless beat pad use
