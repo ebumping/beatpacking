@@ -15,6 +15,8 @@ This is a Google Drive Audio Processing Bot that automatically monitors a Google
 - ✓ Added favicon route to prevent 404 errors
 - ✓ Created requirements-dev.txt for local development setup
 - ✓ Updated dev-run.md with comprehensive setup instructions
+- ✓ Added automatic folder name to ID resolution (supports both names and IDs)
+- ✓ Created FOLDER_SETUP.md guide for Google Drive folder configuration
 
 # User Preferences
 

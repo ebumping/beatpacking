@@ -36,7 +36,18 @@ class DriveMonitor:
         # Initialize Google Drive service (gracefully handle auth failures)
         try:
             self._authenticate()
-            self._ensure_packs_folder()
+            if self.service:
+                # Resolve folder name to ID if needed
+                if self.config.DRIVE_FOLDER_ID:
+                    resolved_id = self._resolve_folder_id(self.config.DRIVE_FOLDER_ID)
+                    if resolved_id and resolved_id != self.config.DRIVE_FOLDER_ID:
+                        self.logger.info(f"📁 Resolved folder '{self.config.DRIVE_FOLDER_ID}' to ID: {resolved_id}")
+                        # Update the config with the resolved ID
+                        self.config.DRIVE_FOLDER_ID = resolved_id
+                    elif not resolved_id:
+                        raise Exception(f"Could not find folder: {self.config.DRIVE_FOLDER_ID}")
+                
+                self._ensure_packs_folder()
         except Exception as e:
             self.logger.warning(f"Google Drive authentication failed: {str(e)}")
             self.logger.info("Running in demo mode without Google Drive access")
@@ -87,6 +98,45 @@ class DriveMonitor:
         except Exception as e:
             self.logger.error(f"Failed to authenticate with Google Drive: {str(e)}")
             raise
+    
+    def _resolve_folder_id(self, folder_identifier: str) -> Optional[str]:
+        """Resolve folder name to folder ID if needed"""
+        if not self.service or not folder_identifier:
+            return folder_identifier
+            
+        try:
+            # If it looks like a folder ID (long alphanumeric string), use it directly
+            if len(folder_identifier) > 20 and folder_identifier.replace('_', '').replace('-', '').isalnum():
+                self.logger.info(f"Using provided folder ID: {folder_identifier}")
+                return folder_identifier
+            
+            # Otherwise, search for folder by name
+            self.logger.info(f"🔍 Searching for folder by name: '{folder_identifier}'")
+            
+            results = self.service.files().list(
+                q=f"name='{folder_identifier}' and mimeType='application/vnd.google-apps.folder' and trashed=false",
+                fields='files(id, name, parents)',
+                pageSize=10
+            ).execute()
+            
+            folders = results.get('files', [])
+            
+            if not folders:
+                self.logger.warning(f"⚠️ No folder found with name '{folder_identifier}'")
+                return None
+            elif len(folders) == 1:
+                folder_id = folders[0]['id']
+                self.logger.info(f"✅ Found folder '{folder_identifier}' with ID: {folder_id}")
+                return folder_id
+            else:
+                # Multiple folders with same name, use the first one
+                folder_id = folders[0]['id']
+                self.logger.warning(f"⚠️ Multiple folders named '{folder_identifier}' found, using first one: {folder_id}")
+                return folder_id
+                
+        except Exception as e:
+            self.logger.error(f"Error resolving folder '{folder_identifier}': {str(e)}")
+            return None
     
     def _ensure_packs_folder(self):
         """Ensure the packs folder exists and get its ID"""
