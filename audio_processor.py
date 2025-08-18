@@ -966,9 +966,8 @@ class AudioProcessor:
             min_duration = self.config.MIN_SEGMENT_DURATION_SECONDS
             max_duration = self.config.MAX_SEGMENT_DURATION_SECONDS
             
-            # Ultra-long sections for user chopping - doubled minimum lengths
-            # Long: 120-240s (multiple verses/choruses), Very Long: 240-600s (song sections), Ultra Long: 600s+ (almost entire mixes)
-            preferred_lengths = [120, 180, 240, 300, 420, 480, 600]
+            # FORCE ultra-long sections - ONLY these lengths allowed
+            preferred_lengths = [240, 300, 360, 420, 480, 540, 600]  # Starting at 4 minutes minimum
             
             i = 0
             while i < len(boundaries) - 1:
@@ -979,11 +978,12 @@ class AudioProcessor:
                 best_score = float('inf')
                 best_reason = "default"
                 
-                # Look ahead to find natural musical endings - much more aggressive combining
-                for j in range(i + 1, min(i + 20, len(boundaries))):  # Look ahead up to 20 boundaries for longer sections
+                # FORCE much longer segments - look ahead aggressively 
+                for j in range(i + 1, min(i + 50, len(boundaries))):  # Look ahead up to 50 boundaries for ultra-long sections
                     end_time = boundaries[j]
                     duration = end_time - start_time
                     
+                    # ENFORCE minimum duration strictly - skip anything under 2 minutes
                     if duration < min_duration:
                         continue
                     if duration > max_duration:
@@ -1007,13 +1007,14 @@ class AudioProcessor:
                 end_time = boundaries[best_end_idx]
                 duration = end_time - start_time
                 
-                # Only add if it meets minimum requirements
+                # STRICTLY enforce minimum duration - skip anything under 2 minutes
                 if duration >= min_duration:
                     segments.append((start_time, end_time))
-                    self.logger.debug(f"Segment: {start_time:.1f}s-{end_time:.1f}s ({duration:.1f}s) [{best_reason}]")
+                    self.logger.info(f"✅ Long Segment: {start_time:.1f}s-{end_time:.1f}s ({duration:.1f}s) [{best_reason}]")
                     i = best_end_idx
                 else:
-                    i += 1
+                    # Skip short segments entirely - jump ahead aggressively
+                    i += max(1, (best_end_idx - i) // 2)
             
             return segments
             
@@ -1046,10 +1047,13 @@ class AudioProcessor:
             boundary_penalty = boundary_span * 0.1  # Small penalty for spanning many boundaries
             score += boundary_penalty
             
-            # 4. Massive bonus for ultra-long, complete sections
-            ultra_long_sections = [180, 240, 300, 420, 480, 600]  # Ultra-long sections for user chopping
-            if any(abs(duration - ideal) <= 20.0 for ideal in ultra_long_sections):
-                score -= 100.0  # Massive bonus for ultra-long sections
+            # 4. MASSIVE bonus for ultra-long sections - prioritize 2+ minute segments
+            if duration >= 120:  # 2+ minutes
+                score -= 1000.0  # Enormous bonus for any 2+ minute segment
+            if duration >= 180:  # 3+ minutes  
+                score -= 2000.0  # Even bigger bonus for 3+ minute segments
+            if duration >= 240:  # 4+ minutes
+                score -= 5000.0  # Massive bonus for 4+ minute segments
             
             # 5. Slight preference for variety in segment lengths
             variety_bonus = abs(duration - 12) * 0.1  # Slight bonus for not being exactly 12s
