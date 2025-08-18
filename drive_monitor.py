@@ -145,9 +145,12 @@ class DriveMonitor:
             processed_files = self._load_processed_files()
             processed_ids = set(processed_files.keys())
             
-            # Build query for audio files
-            audio_extensions = "'" + "' or name contains '.".join(self.config.SUPPORTED_AUDIO_FORMATS) + "'"
-            query = f"(name contains '.{audio_extensions}') and trashed=false"
+            # Build query for audio files - construct proper OR conditions
+            extension_queries = []
+            for ext in self.config.SUPPORTED_AUDIO_FORMATS:
+                extension_queries.append(f"name contains '.{ext}'")
+            
+            query = f"({' or '.join(extension_queries)}) and trashed=false"
             
             # Limit to specific folder if configured
             if self.config.DRIVE_FOLDER_ID:

@@ -2,13 +2,18 @@
 
 This is a Google Drive Audio Processing Bot that automatically monitors a Google Drive folder for new audio files, processes them using LibROSA for beat detection and audio analysis, and creates organized sample packs. The bot uses machine learning techniques to analyze audio characteristics like tempo, key, and rhythm patterns, then segments the audio into categorized samples (drums, bass, melody, etc.) and uploads the results back to Google Drive as organized sample packs.
 
-## Recent Changes (August 17, 2025)
+## Recent Changes (August 17-18, 2025)
 - ✓ Fixed Google Drive authentication to gracefully handle demo mode
 - ✓ Added missing error.html template for web interface error handling
 - ✓ Resolved type errors in audio processing and logging modules
 - ✓ Successfully deployed web interface on port 5000 with real-time status monitoring
 - ✓ Bot now runs in demo mode when Google credentials are not configured
 - ✓ All core components initialized and operational
+- ✓ Fixed Google Drive API query malformation that caused 400 errors
+- ✓ Added missing logs.html template and logs API endpoint  
+- ✓ Added favicon route to prevent 404 errors
+- ✓ Created requirements-dev.txt for local development setup
+- ✓ Updated dev-run.md with comprehensive setup instructions
 
 # User Preferences
 
