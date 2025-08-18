@@ -62,8 +62,9 @@ class DriveMonitor:
         try:
             credentials_json = None
             
+            # Temporarily disable service account to force OAuth2
             # First, try to get credentials from environment variable (Replit Secrets)
-            if self.config.GOOGLE_DRIVE_CREDENTIALS:
+            if False: # self.config.GOOGLE_DRIVE_CREDENTIALS:
                 self.logger.info("Using Google Drive credentials from environment variable")
                 credentials_json = self.config.GOOGLE_DRIVE_CREDENTIALS
                 
