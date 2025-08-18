@@ -77,6 +77,12 @@ This is a Google Drive Audio Processing Bot that automatically monitors a Google
   - **ENERGY TRANSITIONS**: Identifies drops, builds, breakdowns, and filter sweeps  
   - **MUSICAL SCORING**: Segments scored for musicality, beat alignment, and natural boundaries
   - **FUNDAMENTAL AWARENESS**: Cuts only happen at musically appropriate moments
+- ✅ **ADJUSTED**: Longer sections for user chopping (August 18, 2025)
+  - **MAJOR CHANGES ONLY**: Algorithm now only detects huge structural shifts in the music
+  - **LONGER SECTIONS**: 16-120 second segments (vs previous 4-32) for substantial musical ideas  
+  - **USER CHOPPING**: Provides longer sections that users can manually chop into smaller pieces
+  - **LESS AGGRESSIVE**: Much higher thresholds to avoid over-segmentation
+  - **COMPLETE IDEAS**: Focus on verse/chorus/drop sections rather than micro-segments
 
 # User Preferences
 
