@@ -59,11 +59,11 @@ class Config:
         self.PREFERRED_SEGMENT_MEASURES = int(os.getenv('PREFERRED_SEGMENT_MEASURES', '16'))  # 16 measures ideal
         self.TIME_SIGNATURE = int(os.getenv('TIME_SIGNATURE', '4'))  # 4/4 time signature
         
-        # Major Structural Changes Only - Long sections for user chopping
-        self.DYNAMICS_SENSITIVITY = float(os.getenv('DYNAMICS_SENSITIVITY', '0.8'))  # Very high threshold = only major changes
-        self.STRUCTURAL_CHANGE_THRESHOLD = float(os.getenv('STRUCTURAL_CHANGE_THRESHOLD', '0.9'))  # Only detect huge structural shifts
-        self.MIN_SEGMENT_DURATION_SECONDS = float(os.getenv('MIN_SEGMENT_DURATION_SECONDS', '16.0'))  # 16 seconds minimum for substantial sections
-        self.MAX_SEGMENT_DURATION_SECONDS = float(os.getenv('MAX_SEGMENT_DURATION_SECONDS', '120.0'))  # 2 minutes maximum for complete sections
+        # Extremely Conservative Segmentation - Very Long Sections Only
+        self.DYNAMICS_SENSITIVITY = float(os.getenv('DYNAMICS_SENSITIVITY', '0.95'))  # Extremely high threshold = almost no cuts
+        self.STRUCTURAL_CHANGE_THRESHOLD = float(os.getenv('STRUCTURAL_CHANGE_THRESHOLD', '0.95'))  # Only detect massive structural shifts
+        self.MIN_SEGMENT_DURATION_SECONDS = float(os.getenv('MIN_SEGMENT_DURATION_SECONDS', '45.0'))  # 45 seconds minimum for long sections
+        self.MAX_SEGMENT_DURATION_SECONDS = float(os.getenv('MAX_SEGMENT_DURATION_SECONDS', '300.0'))  # 5 minutes maximum for very long sections
         
         # Genre Detection Configuration
         self.ENABLE_GENRE_DETECTION = os.getenv('ENABLE_GENRE_DETECTION', 'true').lower() == 'true'
