@@ -845,8 +845,8 @@ class AudioProcessor:
             
             harmonic_change = np.array(harmonic_change)
             
-            # Find significant harmonic changes
-            threshold = np.mean(harmonic_change) + 1.2 * np.std(harmonic_change)
+            # Find only MAJOR harmonic changes (key changes, major chord progressions)
+            threshold = np.mean(harmonic_change) + 2.5 * np.std(harmonic_change)  # Much higher threshold
             change_points = np.where(harmonic_change > threshold)[0]
             
             return change_points
@@ -865,8 +865,8 @@ class AudioProcessor:
             # Find rapid energy changes
             energy_diff = np.abs(np.diff(rms_smooth))
             
-            # Find significant energy transitions
-            threshold = np.mean(energy_diff) + 2.0 * np.std(energy_diff)
+            # Find only MAJOR energy transitions (major drops, big builds)
+            threshold = np.mean(energy_diff) + 3.0 * np.std(energy_diff)  # Much higher threshold
             energy_changes = np.where(energy_diff > threshold)[0]
             
             return energy_changes
@@ -888,8 +888,8 @@ class AudioProcessor:
             
             combined_change = centroid_norm + rolloff_norm
             
-            # Find significant spectral shifts
-            threshold = np.mean(combined_change) + 1.5 * np.std(combined_change)
+            # Find only MAJOR spectral shifts (filter sweeps, major frequency changes)
+            threshold = np.mean(combined_change) + 2.5 * np.std(combined_change)  # Much higher threshold
             spectral_changes = np.where(combined_change > threshold)[0]
             
             return spectral_changes
@@ -941,9 +941,9 @@ class AudioProcessor:
             min_duration = self.config.MIN_SEGMENT_DURATION_SECONDS
             max_duration = self.config.MAX_SEGMENT_DURATION_SECONDS
             
-            # Variable phrase lengths based on common DJ/mix patterns
-            # Short: 4-8s (drops, hits), Medium: 8-16s (loops), Long: 16-32s (full sections)
-            preferred_lengths = [4, 8, 12, 16, 24, 32]
+            # Longer sections for user chopping - focus on major structural divisions
+            # Short: 16-30s (verse/chorus), Medium: 30-60s (full sections), Long: 60-120s (multiple sections)
+            preferred_lengths = [16, 30, 45, 60, 90, 120]
             
             i = 0
             while i < len(boundaries) - 1:
@@ -1021,10 +1021,10 @@ class AudioProcessor:
             boundary_penalty = boundary_span * 0.1  # Small penalty for spanning many boundaries
             score += boundary_penalty
             
-            # 4. Bonus for specific good durations for beat pads
-            beat_pad_ideal = [4, 8, 16]  # Seconds that work well on beat pads
-            if any(abs(duration - ideal) <= 0.5 for ideal in beat_pad_ideal):
-                score -= 5.0  # Strong bonus
+            # 4. Bonus for longer, more complete sections
+            longer_sections = [30, 45, 60, 90]  # Longer sections for user chopping
+            if any(abs(duration - ideal) <= 5.0 for ideal in longer_sections):
+                score -= 10.0  # Strong bonus for longer sections
             
             # 5. Slight preference for variety in segment lengths
             variety_bonus = abs(duration - 12) * 0.1  # Slight bonus for not being exactly 12s
