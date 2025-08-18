@@ -472,10 +472,13 @@ class AudioProcessor:
                     # Extract audio segment
                     segment_audio = audio_pydub[start_ms:end_ms]
                     
-                    # Add fade in/out for smooth transitions
+                    # Add fade in/out for smooth transitions and better edges
                     if self.config.SEGMENT_FADE_MS > 0:
                         fade_duration = min(self.config.SEGMENT_FADE_MS, len(segment_audio) // 8)
                         segment_audio = segment_audio.fade_in(fade_duration).fade_out(fade_duration)
+                    
+                    # Apply additional edge smoothing for better quality
+                    segment_audio = self._apply_edge_smoothing(segment_audio)
                     
                     # Calculate musical properties
                     measures = self._calculate_measures_in_segment(start_time, end_time, tempo)
@@ -483,6 +486,7 @@ class AudioProcessor:
                     
                     segment_info = {
                         'index': i,
+                        'segment_index': i,
                         'name': f"{base_name}_{segment_type}_{i+1:02d}",
                         'start_time': start_time,
                         'end_time': end_time,
@@ -490,6 +494,8 @@ class AudioProcessor:
                         'measures': measures,
                         'audio_segment': segment_audio,
                         'segment_type': segment_type,
+                        'source_file': base_name,
+                        'analysis': analysis,
                         'tempo': tempo,
                         'key': analysis.get('key', 'Unknown'),
                         'energy': self._calculate_segment_energy(segment_audio),
@@ -529,6 +535,26 @@ class AudioProcessor:
         except:
             return 0.0
     
+    def _apply_edge_smoothing(self, segment: AudioSegment) -> AudioSegment:
+        """Apply advanced edge smoothing to eliminate awkward segment edges"""
+        try:
+            # Apply very short fade to smooth any abrupt cuts
+            smooth_duration = min(10, len(segment) // 20)  # 10ms or 5% of segment, whichever is smaller
+            
+            if smooth_duration > 0:
+                segment = segment.fade_in(smooth_duration).fade_out(smooth_duration)
+            
+            # Apply gentle compression to even out dynamics near edges
+            # This helps reduce jarring volume differences
+            if len(segment) > 100:  # Only for segments longer than 100ms
+                # Simple gain adjustment to normalize edges
+                segment = segment.normalize()
+            
+            return segment
+        except Exception as e:
+            self.logger.warning(f"Edge smoothing failed: {str(e)}")
+            return segment  # Return original if smoothing fails
+
     def _detect_kick_in_segment(self, segment: AudioSegment) -> bool:
         """Simple kick drum detection based on low-frequency energy"""
         try:
