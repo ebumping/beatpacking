@@ -1,0 +1,8 @@
+SAMPLE INDEX
+==============================
+
+LOOPS (2 samples):
+--------------------
+  Contains 2 loops samples
+  Located in /loops/ folder
+

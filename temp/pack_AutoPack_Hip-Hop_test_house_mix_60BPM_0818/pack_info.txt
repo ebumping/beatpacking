@@ -1,0 +1,42 @@
+==================================================
+SAMPLE PACK: AutoPack_Hip-Hop_test_house_mix_60BPM_0818
+==================================================
+
+PACK INFORMATION:
+  Original File: temp/test_house_mix.wav
+  Created: 2025-08-18T03:32:08.309981
+  Created By: Audio Processing Bot
+
+AUDIO ANALYSIS:
+  Tempo: 60.1 BPM
+  Key: B Minor
+  Key Confidence: 0.18
+  Duration: 120.0 seconds
+  Beat Count: 120
+  Beat Consistency: 0.97
+
+PACK CONTENTS:
+  Total Samples: 2
+  Total Duration: 119.3 seconds
+  Format: wav
+  Sample Rate: 22050 Hz
+  Bit Depth: 24 bit
+
+SEGMENT BREAKDOWN:
+  Loops: 2 samples
+
+SUGGESTED TAGS:
+  moody, dark, steady, chill, b, slow, polyrhythm, complex, tight, minor
+
+GENRE SUGGESTIONS:
+  Downtempo, Trap, Ambient, Experimental, Jazz
+
+USAGE:
+  License: Creative Commons
+  BPM Range: 30-120 BPM (base: 60)
+
+TECHNICAL INFO:
+  Processing Date: 2025-08-18T03:32:08.310017
+  Beat Detection: librosa.beat.beat_track
+  Key Detection: krumhansl
+  Fade Applied: 50ms

@@ -1,0 +1,63 @@
+{
+  "pack_info": {
+    "name": "AutoPack_Hip-Hop_test_house_mix_60BPM_0818",
+    "original_file": "temp/test_house_mix.wav",
+    "created_at": "2025-08-18T03:32:08.309981",
+    "created_by": "Audio Processing Bot",
+    "version": "1.0"
+  },
+  "audio_analysis": {
+    "tempo": 60.09265988372093,
+    "key": "B",
+    "mode": "Minor",
+    "key_confidence": 0.18043012498082836,
+    "genre": "Hip-Hop",
+    "genre_confidence": 0.8,
+    "subgenre": "Boom Bap",
+    "duration": 120.0,
+    "beat_count": 120,
+    "beat_consistency": 0.9734645000056819,
+    "rhythm_complexity": 0.8757908914117596
+  },
+  "pack_contents": {
+    "total_samples": 2,
+    "total_duration": 119.3213605442177,
+    "segment_types": {
+      "loops": 2
+    },
+    "format": "wav",
+    "sample_rate": 22050,
+    "bit_depth": 24
+  },
+  "usage_info": {
+    "license": "Creative Commons",
+    "tags": [
+      "moody",
+      "dark",
+      "steady",
+      "chill",
+      "b",
+      "slow",
+      "polyrhythm",
+      "complex",
+      "tight",
+      "minor"
+    ],
+    "genre_hints": [
+      "Downtempo",
+      "Trap",
+      "Ambient",
+      "Experimental",
+      "Jazz"
+    ],
+    "bpm_range": "30-120 BPM (base: 60)"
+  },
+  "technical_info": {
+    "processing_date": "2025-08-18T03:32:08.310017",
+    "librosa_version": "0.11.0",
+    "beat_detection_method": "librosa.beat.beat_track",
+    "key_detection_method": "krumhansl",
+    "fade_applied": true,
+    "fade_duration_ms": 50
+  }
+}

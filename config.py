@@ -67,7 +67,7 @@ class Config:
         
         # Genre Detection Configuration
         self.ENABLE_GENRE_DETECTION = os.getenv('ENABLE_GENRE_DETECTION', 'true').lower() == 'true'
-        self.MIN_SEGMENTS_PER_PACK = int(os.getenv('MIN_SEGMENTS_PER_PACK', '15'))  # Minimum segments to create a pack
+        self.MIN_SEGMENTS_PER_PACK = int(os.getenv('MIN_SEGMENTS_PER_PACK', '3'))  # Minimum segments to create a pack
         self.MAX_SEGMENTS_PER_PACK = int(os.getenv('MAX_SEGMENTS_PER_PACK', '50'))  # Maximum segments per pack
         self.COMBINE_SOURCE_FILES = os.getenv('COMBINE_SOURCE_FILES', 'true').lower() == 'true'  # Combine multiple files into larger packs
         

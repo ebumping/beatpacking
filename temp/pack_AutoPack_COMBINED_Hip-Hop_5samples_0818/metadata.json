@@ -1,0 +1,53 @@
+{
+  "pack_info": {
+    "name": "AutoPack_COMBINED_Hip-Hop_5samples_0818",
+    "type": "combined_pack",
+    "created_at": "2025-08-18T03:33:45.278439",
+    "created_by": "Audio Processing Bot",
+    "version": "1.0"
+  },
+  "source_analysis": {
+    "combined_from": [
+      "temp/test_house_mix.wav",
+      "temp/test_techno_mix.wav"
+    ],
+    "source_count": 2,
+    "combined_duration": 210.0,
+    "genre_distribution": {
+      "Hip-Hop": 1,
+      "Funk": 1
+    },
+    "tempo_range": [
+      60.09265988372093,
+      129.19921875
+    ],
+    "key_distribution": {
+      "B": 1,
+      "E": 1
+    },
+    "genre": "Hip-Hop",
+    "genre_confidence": 0.8
+  },
+  "pack_contents": {
+    "total_segments": 5,
+    "source_files": [
+      "test_house_mix.wav",
+      "test_techno_mix.wav"
+    ],
+    "genres": [
+      "Hip-Hop",
+      "Funk"
+    ],
+    "tempo_range": [
+      60.09265988372093,
+      129.19921875
+    ],
+    "total_duration": 208.5213605442177,
+    "average_segment_duration": 41.70427210884354
+  },
+  "usage_notes": {
+    "intended_use": "Beat making, music production, DJ sets",
+    "segment_lengths": "Optimized for DAW compatibility (15-60 seconds)",
+    "organization": "Genre-based folders with musical categorization"
+  }
+}
