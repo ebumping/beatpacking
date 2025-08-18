@@ -297,28 +297,28 @@ class SamplePackCreator:
     def _create_clean_segment_name(self, segment_type: str, segment_number: int) -> str:
         """Create ultra-clean segment names without any timestamps"""
         try:
-            # Map segment types to clean names
+            # Map segment types to clean names - simpler approach
             clean_type_map = {
-                'dubstep-drop': 'drop',
-                'trap-808': '808',
-                'tech-house': 'tech',
-                'deep-house': 'deep',
-                'hip-hop-808': 'hip',
-                'dnb-break': 'break',
+                'dubstep-drop': 'dubstep',
+                'trap-808': 'trap',
+                'tech-house': 'techhouse',
+                'deep-house': 'deephouse',
+                'hip-hop-808': 'hiphop',
+                'dnb-break': 'dnb',
                 'lofi-groove': 'lofi',
                 'funk-bass': 'funk',
-                'lead-synth': 'lead',
+                'lead-synth': 'synth',
                 'sub-bass': 'bass',
-                'percussion': 'perc',
+                'percussion': 'drums',
                 'melodic': 'melody',
-                'harmonic': 'chord'
+                'harmonic': 'harmony'
             }
             
-            clean_type = clean_type_map.get(segment_type, 'loop')
+            clean_type = clean_type_map.get(segment_type, 'section')
             return f"pale-strata-{clean_type}{segment_number:02d}.wav"
             
         except Exception:
-            return f"pale-strata-loop{segment_number:02d}.wav"
+            return f"pale-strata-section{segment_number:02d}.wav"
     
     def _create_pack_metadata(self, segments: List[Dict[str, Any]], analysis: Dict[str, Any], original_filename: str) -> Dict[str, Any]:
         """Create comprehensive metadata for the sample pack"""

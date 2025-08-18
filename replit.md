@@ -83,6 +83,11 @@ This is a Google Drive Audio Processing Bot that automatically monitors a Google
   - **USER CHOPPING**: Provides longer sections that users can manually chop into smaller pieces
   - **LESS AGGRESSIVE**: Much higher thresholds to avoid over-segmentation
   - **COMPLETE IDEAS**: Focus on verse/chorus/drop sections rather than micro-segments
+- ✅ **ULTRA-CONSERVATIVE**: Extremely long sections (August 18, 2025)
+  - **MASSIVE CHANGES ONLY**: 4-5x higher detection thresholds = only complete track changes
+  - **45s-5min SECTIONS**: Much longer segments for complete musical ideas
+  - **2-5 SEGMENTS**: Per 10-minute mix instead of 30+ small pieces
+  - **CLEANER NAMING**: Simplified pale-strata-{genre}{number}.wav format
 
 # User Preferences
 

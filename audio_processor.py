@@ -845,8 +845,8 @@ class AudioProcessor:
             
             harmonic_change = np.array(harmonic_change)
             
-            # Find only MAJOR harmonic changes (key changes, major chord progressions)
-            threshold = np.mean(harmonic_change) + 2.5 * np.std(harmonic_change)  # Much higher threshold
+            # Find only MASSIVE harmonic changes (complete key changes, major song transitions)
+            threshold = np.mean(harmonic_change) + 4.0 * np.std(harmonic_change)  # Extremely high threshold
             change_points = np.where(harmonic_change > threshold)[0]
             
             return change_points
@@ -865,8 +865,8 @@ class AudioProcessor:
             # Find rapid energy changes
             energy_diff = np.abs(np.diff(rms_smooth))
             
-            # Find only MAJOR energy transitions (major drops, big builds)
-            threshold = np.mean(energy_diff) + 3.0 * np.std(energy_diff)  # Much higher threshold
+            # Find only MASSIVE energy transitions (huge drops, major track changes)
+            threshold = np.mean(energy_diff) + 5.0 * np.std(energy_diff)  # Extremely high threshold
             energy_changes = np.where(energy_diff > threshold)[0]
             
             return energy_changes
@@ -888,8 +888,8 @@ class AudioProcessor:
             
             combined_change = centroid_norm + rolloff_norm
             
-            # Find only MAJOR spectral shifts (filter sweeps, major frequency changes)
-            threshold = np.mean(combined_change) + 2.5 * np.std(combined_change)  # Much higher threshold
+            # Find only MASSIVE spectral shifts (complete track changes, major mix transitions)
+            threshold = np.mean(combined_change) + 4.0 * np.std(combined_change)  # Extremely high threshold
             spectral_changes = np.where(combined_change > threshold)[0]
             
             return spectral_changes
@@ -941,9 +941,9 @@ class AudioProcessor:
             min_duration = self.config.MIN_SEGMENT_DURATION_SECONDS
             max_duration = self.config.MAX_SEGMENT_DURATION_SECONDS
             
-            # Longer sections for user chopping - focus on major structural divisions
-            # Short: 16-30s (verse/chorus), Medium: 30-60s (full sections), Long: 60-120s (multiple sections)
-            preferred_lengths = [16, 30, 45, 60, 90, 120]
+            # Much longer sections for user chopping - focus on complete song sections
+            # Medium: 45-90s (full verses/choruses), Long: 90-180s (multiple sections), Very Long: 180-300s (almost full songs)
+            preferred_lengths = [45, 60, 90, 120, 180, 240, 300]
             
             i = 0
             while i < len(boundaries) - 1:
@@ -1021,10 +1021,10 @@ class AudioProcessor:
             boundary_penalty = boundary_span * 0.1  # Small penalty for spanning many boundaries
             score += boundary_penalty
             
-            # 4. Bonus for longer, more complete sections
-            longer_sections = [30, 45, 60, 90]  # Longer sections for user chopping
-            if any(abs(duration - ideal) <= 5.0 for ideal in longer_sections):
-                score -= 10.0  # Strong bonus for longer sections
+            # 4. Strong bonus for very long, complete sections
+            very_long_sections = [60, 90, 120, 180, 240]  # Very long sections for user chopping
+            if any(abs(duration - ideal) <= 10.0 for ideal in very_long_sections):
+                score -= 20.0  # Very strong bonus for very long sections
             
             # 5. Slight preference for variety in segment lengths
             variety_bonus = abs(duration - 12) * 0.1  # Slight bonus for not being exactly 12s
