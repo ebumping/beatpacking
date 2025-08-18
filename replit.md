@@ -10,6 +10,7 @@ This is a Google Drive Audio Processing Bot that automatically monitors a Google
 - ✓ Bot now runs in demo mode when Google credentials are not configured
 - ✓ All core components initialized and operational
 - ✓ Fixed Google Drive API query malformation that caused 400 errors
+- ✓ Resolved "parents not in" syntax issue by using post-query filtering instead
 - ✓ Added missing logs.html template and logs API endpoint  
 - ✓ Added favicon route to prevent 404 errors
 - ✓ Created requirements-dev.txt for local development setup

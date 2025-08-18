@@ -163,9 +163,8 @@ class DriveMonitor:
             else:
                 self.logger.info("📁 Searching entire Google Drive")
             
-            # Exclude packs folder
-            if self.packs_folder_id:
-                query += f" and parents not in '{self.packs_folder_id}'"
+            # Note: We'll filter out packs folder files after getting results
+            # The "not in parents" query syntax is problematic in Google Drive API
             
             self.logger.info(f"🔎 Google Drive query: {query}")
             
@@ -217,6 +216,12 @@ class DriveMonitor:
             for file in all_files:
                 file_id = file['id']
                 file_name = file['name']
+                file_parents = file.get('parents', [])
+                
+                # Skip files in packs folder
+                if self.packs_folder_id and self.packs_folder_id in file_parents:
+                    self.logger.debug(f"⏭️  SKIPPING: {file_name} (in packs folder)")
+                    continue
                 
                 # Skip if already processed
                 if file_id in processed_ids:
