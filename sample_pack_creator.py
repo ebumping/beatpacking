@@ -161,8 +161,8 @@ class SamplePackCreator:
                 combined_analysis['genre'] = dominant_genre
                 combined_analysis['genre_confidence'] = 0.8  # High confidence for combined analysis
             
-            # Generate pack name for combined pack
-            pack_name = f"{self.config.PACK_NAME_PREFIX}_COMBINED_{dominant_genre}_{len(all_segments)}samples_{datetime.now().strftime('%m%d')}"
+            # Generate sick procedural pack name for combined pack
+            pack_name = self._generate_procedural_pack_name(combined_analysis, f"combined_{len(all_segments)}")
             pack_name = self.file_manager.create_safe_filename(pack_name, max_length=60)
             
             # Create the combined sample pack
@@ -224,54 +224,125 @@ class SamplePackCreator:
             return None
     
     def _generate_pack_name(self, original_filename: str, analysis: Dict[str, Any]) -> str:
-        """Generate clean, professional pack names"""
+        """Generate procedural sick pack names with infinite variations"""
         try:
-            # Extract primary genre from analysis
-            genre = analysis.get('genre', '')
+            import random
+            import hashlib
+            
+            # Musical/technical data points
             tempo = analysis.get('tempo', 0)
             key = analysis.get('key', '')
             mode = analysis.get('mode', '')
+            energy = analysis.get('rms_energy_mean', 0)
             
-            # Clean genre name (remove technical suffixes for pack naming)
-            clean_genre = self._clean_genre_for_pack(genre)
+            # Sick name components for infinite procedural generation
+            vibes = [
+                'neon', 'chrome', 'phantom', 'digital', 'cyber', 'matrix', 'quantum', 'neural',
+                'cosmic', 'void', 'apex', 'prism', 'flux', 'synth', 'pulse', 'wave', 'beam',
+                'echo', 'drift', 'storm', 'blaze', 'frost', 'shadow', 'titan', 'nexus', 'ultra',
+                'macro', 'micro', 'hyper', 'meta', 'omega', 'alpha', 'delta', 'gamma', 'sigma'
+            ]
             
-            # Build clean name components
-            name_parts = []
+            elements = [
+                'bass', 'drive', 'slice', 'grid', 'core', 'loop', 'flow', 'rush', 'burn', 'glow',
+                'cut', 'drop', 'rise', 'fade', 'shift', 'bang', 'crush', 'roll', 'snap', 'hit',
+                'kick', 'slam', 'pop', 'click', 'slide', 'swing', 'bump', 'push', 'pull', 'twist'
+            ]
             
-            # Add genre if available
-            if clean_genre and clean_genre != 'unknown':
-                name_parts.append(clean_genre.title())
+            modifiers = [
+                'raw', 'deep', 'wide', 'tight', 'smooth', 'rough', 'sharp', 'soft', 'hard', 'clean',
+                'dirty', 'bright', 'dark', 'warm', 'cold', 'thick', 'thin', 'heavy', 'light', 'dense',
+                'sparse', 'rich', 'minimal', 'maximal', 'subtle', 'bold', 'crisp', 'fuzzy', 'pure', 'wild'
+            ]
+            
+            # Create seed from file characteristics for consistent but unique names
+            seed_string = f"{original_filename}{tempo}{key}{int(energy*1000)}"
+            seed = int(hashlib.md5(seed_string.encode()).hexdigest()[:8], 16)
+            random.seed(seed)
+            
+            # Generate base name with procedural components
+            vibe = random.choice(vibes)
+            element = random.choice(elements)
+            modifier = random.choice(modifiers)
+            
+            # Choose naming pattern randomly
+            patterns = [
+                f"{vibe}-{modifier}-{element}",
+                f"{modifier}-{vibe}",
+                f"{element}-{vibe}",
+                f"{vibe}-{element}",
+                f"{modifier}-{element}-{vibe}",
+                f"{vibe}-x-{element}"
+            ]
+            
+            base_name = random.choice(patterns)
+            
+            # Add musical data for functionality
+            name_parts = [base_name]
             
             # Add tempo if available 
             if tempo > 0:
-                name_parts.append(f"{int(tempo)}BPM")
+                name_parts.append(f"{int(tempo)}bpm")
             
             # Add key and mode if available
             if key and key != 'Unknown':
                 if mode == 'Major':
-                    name_parts.append(f"{key}Maj")
+                    name_parts.append(f"{key}maj")
                 elif mode == 'Minor':
-                    name_parts.append(f"{key}Min")
+                    name_parts.append(f"{key}min")
                 else:
-                    name_parts.append(key)
+                    name_parts.append(key.lower())
             
-            # Add date for uniqueness
-            date_str = datetime.now().strftime("%m%d")
-            name_parts.append(date_str)
+            # Energy level indicator for extra flavor
+            if energy > 0:
+                if energy > 0.3:
+                    name_parts.append("x")  # High energy marker
+                elif energy < 0.1:
+                    name_parts.append("lo")  # Low energy marker
             
-            # Join with underscores for clean naming
-            if name_parts:
-                pack_name = "_".join(name_parts)
-            else:
-                # Fallback if no meaningful data
-                pack_name = f"SamplePack_{date_str}"
+            # Final assembly
+            pack_name = "-".join(name_parts)
             
-            return self.file_manager.create_safe_filename(pack_name, max_length=50)
+            return self.file_manager.create_safe_filename(pack_name, max_length=60)
             
         except Exception as e:
-            self.logger.error(f"Error generating pack name: {str(e)}")
-            # Simple fallback
-            return f"SamplePack_{datetime.now().strftime('%m%d')}"
+            self.logger.error(f"Error generating procedural pack name: {str(e)}")
+            # Fallback still sick
+            import random
+            random.seed()
+            return f"quantum-{random.choice(['bass', 'drive', 'flow'])}-{datetime.now().strftime('%m%d')}"
+    
+    def _generate_procedural_pack_name(self, analysis: Dict[str, Any], suffix: str = "") -> str:
+        """Generate procedural pack names for combined packs"""
+        try:
+            import random
+            import hashlib
+            
+            # Get data points
+            tempo = analysis.get('tempo', analysis.get('tempo_range', [120, 120])[0] if analysis.get('tempo_range') else 120)
+            key_dist = analysis.get('key_distribution', {})
+            dominant_key = max(key_dist.keys()) if key_dist else 'Unknown'
+            
+            # Create unique seed
+            seed_string = f"{suffix}{tempo}{dominant_key}"
+            seed = int(hashlib.md5(seed_string.encode()).hexdigest()[:8], 16)
+            random.seed(seed)
+            
+            # Generate name components
+            vibes = ['cyber', 'neural', 'quantum', 'cosmic', 'matrix', 'phantom', 'nexus', 'apex']
+            elements = ['pack', 'collection', 'vault', 'archive', 'series', 'bundle']
+            
+            base = f"{random.choice(vibes)}-{random.choice(elements)}"
+            
+            # Add tempo if available
+            name_parts = [base]
+            if tempo > 0:
+                name_parts.append(f"{int(tempo)}bpm")
+            
+            return "-".join(name_parts)
+            
+        except:
+            return f"neural-pack-{datetime.now().strftime('%m%d')}"
     
     def _clean_genre_for_pack(self, genre: str) -> str:
         """Clean genre names for pack titles"""
@@ -532,17 +603,24 @@ class SamplePackCreator:
                 genre = analysis.get('genre', 'Unknown')
                 clean_genre = genre.replace(' ', '-').lower() if genre != 'Unknown' else 'loop'
             
-            # Generate appropriate suffix based on segment type
-            if segment_type in ['dubstep-drop', 'trap-808', 'hip-hop-808']:
-                # Use specific type for 808s and drops
-                type_suffix = segment_type.split('-')[1] if '-' in segment_type else 'loop'
-                filename = f"pale-strata-{clean_genre}-{type_suffix}{segment_index:02d}.wav"
-            elif segment_type in ['lead-synth', 'sub-bass']:
-                # Use descriptive naming for synths and bass
-                filename = f"pale-strata-{clean_genre}-{segment_index:02d}.wav"
-            else:
-                # Default loop naming
-                filename = f"pale-strata-{clean_genre}-loop{segment_index:02d}.wav"
+            # Generate sick procedural individual sample names
+            import random
+            import hashlib
+            
+            # Create unique seed for this specific segment
+            seed_string = f"{original_filename}{segment_index}{segment.get('start_time', 0)}"
+            seed = int(hashlib.md5(seed_string.encode()).hexdigest()[:8], 16)
+            random.seed(seed)
+            
+            # Procedural name components
+            elements = ['loop', 'cut', 'slice', 'chop', 'shot', 'hit', 'roll', 'drop', 'rise']
+            modifiers = ['raw', 'deep', 'tight', 'crisp', 'smooth', 'heavy', 'clean', 'dark', 'bright']
+            
+            element = random.choice(elements)
+            modifier = random.choice(modifiers)
+            
+            # Build filename with procedural components
+            filename = f"{modifier}-{clean_genre}-{element}{segment_index:02d}.wav"
             
             # Ensure safe filename
             return self.file_manager.create_safe_filename(filename, max_length=80)

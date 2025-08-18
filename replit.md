@@ -99,6 +99,22 @@ This is a Google Drive Audio Processing Bot that automatically monitors a Google
   - **BEAT ALIGNMENT**: Added 2-measure buffer to prevent cutting off kicks and musical phrases
   - **SMOOTH LOOPING**: Small fades and proper audio processing for seamless beat pad use
   - **QUALITY ASSURANCE**: File size validation and enhanced error handling
+- ✅ **GOLDEN SETTINGS**: User's tested configuration (August 18, 2025)
+  - **PERFECT SEGMENTATION**: DYNAMICS_SENSITIVITY=0.3, STRUCTURAL_CHANGE_THRESHOLD=0.9
+  - **IDEAL DURATIONS**: MIN_SEGMENT_DURATION_SECONDS=60.0, MAX_SEGMENT_DURATION_SECONDS=240.0
+  - **USER VALIDATED**: Settings found after extensive pain and suffering, now hardcoded as defaults
+- ✅ **MAJOR**: Audio corruption issues completely fixed (August 18, 2025)
+  - **INVALID NORMALIZE**: Replaced broken .normalize() with proper PyDub amplitude normalization
+  - **TYPE ERRORS**: Fixed float/numpy conversion issues causing audio corruption
+  - **24-BIT EXPORT**: Enhanced WAV export with proper PCM encoding for Ableton Live
+  - **SAMPLE RATE**: Force integer conversion to prevent format corruption
+  - **VALIDATED**: Files now load properly in DAWs without corruption warnings
+- ✅ **SICK**: Procedural pack naming system with infinite variations (August 18, 2025)
+  - **INFINITE NAMES**: Procedural generation using vibes (neon, quantum, neural) + elements (bass, drive, slice)
+  - **MUSICAL DATA**: Includes tempo/key data: "cyber-deep-bass-128bpm-Cmaj"
+  - **UNIQUE SEEDS**: Uses file characteristics to ensure consistent but unique names
+  - **PATTERN VARIETY**: 6 different naming patterns for maximum variation
+  - **EXAMPLES**: "quantum-x-drive-140bpm", "neural-raw-slice-120bpm-Amin", "phantom-collection-128bpm"
 
 # User Preferences
 
