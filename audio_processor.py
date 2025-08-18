@@ -446,8 +446,8 @@ class AudioProcessor:
             downbeat_times = np.array(analysis.get('downbeat_times', []))
             tempo = analysis.get('tempo', self.config.DEFAULT_START_BPM)
             
-            if len(beat_times) < 8:  # Need at least 2 measures
-                self.logger.warning(f"Not enough beats for intelligent segmentation: {len(beat_times)}")
+            if len(beat_times) < 4:  # Very minimal requirement - was too strict at 8
+                self.logger.warning(f"Not enough beats for any segmentation: {len(beat_times)}")
                 return self._fallback_segmentation(audio_pydub, beat_times, analysis, audio_path)
             
             # Find intelligent segment boundaries
@@ -1124,7 +1124,7 @@ class AudioProcessor:
         
         for i in range(0, len(beat_times) - beats_per_measure, beats_per_measure):
             start_time = beat_times[i]
-            measures_to_include = self.config.PREFERRED_SEGMENT_MEASURES
+            measures_to_include = 32  # Much longer segments for simple fallback
             end_beat_idx = min(i + (measures_to_include * beats_per_measure), len(beat_times) - 1)
             end_time = beat_times[end_beat_idx]
             
@@ -1228,9 +1228,9 @@ class AudioProcessor:
             segments = []
             base_name = Path(audio_path).stem
             tempo = analysis.get('tempo', self.config.DEFAULT_START_BPM)
-            beats_per_segment = 8  # 2 measures
+            beats_per_segment = 64  # 16 measures for much longer segments
             
-            for i in range(0, len(beat_times) - beats_per_segment, beats_per_segment // 2):
+            for i in range(0, len(beat_times) - beats_per_segment, beats_per_segment // 4):
                 start_time = beat_times[i]
                 end_idx = min(i + beats_per_segment, len(beat_times) - 1)
                 end_time = beat_times[end_idx]
@@ -1265,7 +1265,7 @@ class AudioProcessor:
                 }
                 
                 segments.append(segment_info)
-                if len(segments) >= 20:
+                if len(segments) >= 10:  # Fewer segments for longer pieces
                     break
             
             return segments
