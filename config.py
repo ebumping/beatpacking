@@ -74,7 +74,7 @@ class Config:
         self.SEGMENT_FADE_MS = int(os.getenv('SEGMENT_FADE_MS', '50'))  # Longer fade for musical segments
         
         # Sample Pack Configuration
-        self.PACK_NAME_PREFIX = os.getenv('PACK_NAME_PREFIX', 'AutoPack')
+        self.PACK_NAME_PREFIX = os.getenv('PACK_NAME_PREFIX', '')  # No prefix for clean names
         self.INCLUDE_METADATA_FILES = os.getenv('INCLUDE_METADATA_FILES', 'true').lower() == 'true'
         self.PACK_FORMAT = os.getenv('PACK_FORMAT', 'zip')  # 'zip' or 'folder'
         self.SAMPLE_FORMAT = os.getenv('SAMPLE_FORMAT', 'wav')  # Output format for samples
