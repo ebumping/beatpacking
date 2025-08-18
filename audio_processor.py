@@ -715,36 +715,65 @@ class AudioProcessor:
             return False
     
     def export_segment(self, segment_info: Dict[str, Any], output_path: str) -> bool:
-        """Export audio segment to file"""
+        """Export audio segment to file with DAW compatibility and proper beat alignment"""
         try:
             audio_segment = segment_info['audio_segment']
             
-            # Export based on configured format
+            # Ensure audio quality for DAW compatibility
+            # Convert to proper sample rate and bit depth
+            audio_segment = audio_segment.set_frame_rate(self.config.SAMPLE_RATE)
+            audio_segment = audio_segment.set_sample_width(3)  # 24-bit = 3 bytes
+            
+            # Add small fade to prevent clicks and ensure smooth looping
+            fade_ms = min(50, len(audio_segment) // 20)  # Small fade, max 50ms
+            if len(audio_segment) > fade_ms * 2:
+                audio_segment = audio_segment.fade_in(fade_ms).fade_out(fade_ms)
+            
+            # Normalize to prevent clipping but maintain dynamic range
+            audio_segment = audio_segment.normalize()
+            
+            # Export with high-quality settings for DAW compatibility
             if self.config.SAMPLE_FORMAT == 'wav':
                 audio_segment.export(
                     output_path,
                     format="wav",
                     parameters=[
-                        "-acodec", "pcm_s24le",  # 24-bit PCM
-                        "-ar", str(self.config.LIBROSA_SAMPLE_RATE)
+                        "-acodec", "pcm_s24le",  # 24-bit PCM for DAW compatibility
+                        "-ar", str(self.config.SAMPLE_RATE),  # Standard sample rate
+                        "-ac", "2"  # Stereo output
                     ]
                 )
             elif self.config.SAMPLE_FORMAT == 'mp3':
                 audio_segment.export(
                     output_path,
-                    format="mp3",
-                    bitrate="320k"
+                    format="mp3", 
+                    bitrate="320k",
+                    parameters=["-ar", str(self.config.SAMPLE_RATE)]
                 )
             elif self.config.SAMPLE_FORMAT == 'flac':
                 audio_segment.export(
                     output_path,
-                    format="flac"
+                    format="flac",
+                    parameters=["-ar", str(self.config.SAMPLE_RATE)]
                 )
             else:
-                # Default to WAV
-                audio_segment.export(output_path, format="wav")
+                # Default to high-quality WAV
+                audio_segment.export(
+                    output_path, 
+                    format="wav",
+                    parameters=[
+                        "-acodec", "pcm_s24le",
+                        "-ar", str(self.config.SAMPLE_RATE)
+                    ]
+                )
             
-            return os.path.exists(output_path)
+            # Verify file was created and is valid
+            if os.path.exists(output_path) and os.path.getsize(output_path) > 1000:  # At least 1KB
+                self.logger.debug(f"Successfully exported segment: {output_path}")
+                return True
+            else:
+                self.logger.error(f"Export failed or file too small: {output_path}")
+                return False
             
         except Exception as e:
             self.logger.error(f"Error exporting segment to {output_path}: {str(e)}")
@@ -937,9 +966,9 @@ class AudioProcessor:
             min_duration = self.config.MIN_SEGMENT_DURATION_SECONDS
             max_duration = self.config.MAX_SEGMENT_DURATION_SECONDS
             
-            # Ultra-long sections for user chopping - focus on complete song/mix sections
-            # Long: 60-120s (multiple verses/choruses), Very Long: 120-300s (song sections), Ultra Long: 300-600s (almost entire mixes)
-            preferred_lengths = [60, 90, 120, 180, 240, 300, 420, 600]
+            # Ultra-long sections for user chopping - doubled minimum lengths
+            # Long: 120-240s (multiple verses/choruses), Very Long: 240-600s (song sections), Ultra Long: 600s+ (almost entire mixes)
+            preferred_lengths = [120, 180, 240, 300, 420, 480, 600]
             
             i = 0
             while i < len(boundaries) - 1:
@@ -1018,9 +1047,9 @@ class AudioProcessor:
             score += boundary_penalty
             
             # 4. Massive bonus for ultra-long, complete sections
-            ultra_long_sections = [120, 180, 240, 300, 420]  # Ultra-long sections for user chopping
-            if any(abs(duration - ideal) <= 15.0 for ideal in ultra_long_sections):
-                score -= 50.0  # Massive bonus for ultra-long sections
+            ultra_long_sections = [180, 240, 300, 420, 480, 600]  # Ultra-long sections for user chopping
+            if any(abs(duration - ideal) <= 20.0 for ideal in ultra_long_sections):
+                score -= 100.0  # Massive bonus for ultra-long sections
             
             # 5. Slight preference for variety in segment lengths
             variety_bonus = abs(duration - 12) * 0.1  # Slight bonus for not being exactly 12s

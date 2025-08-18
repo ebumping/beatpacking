@@ -62,7 +62,7 @@ class Config:
         # Ultra-Conservative Segmentation - Massive Sections Only  
         self.DYNAMICS_SENSITIVITY = float(os.getenv('DYNAMICS_SENSITIVITY', '0.99'))  # Almost never cut
         self.STRUCTURAL_CHANGE_THRESHOLD = float(os.getenv('STRUCTURAL_CHANGE_THRESHOLD', '0.99'))  # Only detect earth-shaking changes
-        self.MIN_SEGMENT_DURATION_SECONDS = float(os.getenv('MIN_SEGMENT_DURATION_SECONDS', '60.0'))  # 1 minute minimum
+        self.MIN_SEGMENT_DURATION_SECONDS = float(os.getenv('MIN_SEGMENT_DURATION_SECONDS', '120.0'))  # 2 minutes minimum (doubled)
         self.MAX_SEGMENT_DURATION_SECONDS = float(os.getenv('MAX_SEGMENT_DURATION_SECONDS', '600.0'))  # 10 minutes maximum
         
         # Genre Detection Configuration
@@ -79,6 +79,7 @@ class Config:
         self.PACK_FORMAT = os.getenv('PACK_FORMAT', 'zip')  # 'zip' or 'folder'
         self.SAMPLE_FORMAT = os.getenv('SAMPLE_FORMAT', 'wav')  # Output format for samples
         self.SAMPLE_QUALITY = int(os.getenv('SAMPLE_QUALITY', '24'))  # Bit depth
+        self.SAMPLE_RATE = int(os.getenv('SAMPLE_RATE', '44100'))  # Sample rate for compatibility
         
         # Key Detection Configuration
         self.ENABLE_KEY_DETECTION = os.getenv('ENABLE_KEY_DETECTION', 'true').lower() == 'true'
