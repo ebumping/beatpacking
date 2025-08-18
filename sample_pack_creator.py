@@ -161,17 +161,8 @@ class SamplePackCreator:
                 combined_analysis['genre'] = dominant_genre
                 combined_analysis['genre_confidence'] = 0.8  # High confidence for combined analysis
             
-            # Generate dope pack name for combined pack
-            mega_pack_names = [
-                "Ultimate_Vibes_Mega", "Supreme_Beats_Collection", "Epic_Sound_Archive",
-                "Legendary_Audio_Vault", "Premium_Pulse_Pack", "Elite_Energy_Series",
-                "Master_Mix_Library", "Infinite_Rhythm_Set", "Cosmic_Beat_Universe",
-                "Divine_Audio_Realm", "Pure_Fire_Collection", "Raw_Power_Archive"
-            ]
-            import random
-            random.seed(len(all_segments))  # Consistent based on content
-            base_name = random.choice(mega_pack_names)
-            pack_name = f"{base_name}_{len(all_segments)}tracks_{datetime.now().strftime('%m%d')}"
+            # Generate pack name for combined pack
+            pack_name = f"{self.config.PACK_NAME_PREFIX}_COMBINED_{dominant_genre}_{len(all_segments)}samples_{datetime.now().strftime('%m%d')}"
             pack_name = self.file_manager.create_safe_filename(pack_name, max_length=60)
             
             # Create the combined sample pack
@@ -233,78 +224,75 @@ class SamplePackCreator:
             return None
     
     def _generate_pack_name(self, original_filename: str, analysis: Dict[str, Any]) -> str:
-        """Generate creative, dope pack names that sound fire"""
+        """Generate clean, professional pack names"""
         try:
-            tempo = analysis.get('tempo', 120)
+            # Extract primary genre from analysis
+            genre = analysis.get('genre', '')
+            tempo = analysis.get('tempo', 0)
+            key = analysis.get('key', '')
+            mode = analysis.get('mode', '')
             
-            # Dope pack name generators
-            vibes = [
-                "Midnight", "Neon", "Lunar", "Electric", "Cosmic", "Crystal", "Shadow",
-                "Velvet", "Chrome", "Plasma", "Digital", "Mystic", "Vapor", "Astral",
-                "Phoenix", "Storm", "Prism", "Flux", "Pulse", "Hyper", "Meta", "Void",
-                "Nova", "Zen", "Pure", "Raw", "Deep", "Dark", "Bright", "Heavy",
-                "Smooth", "Crisp", "Sharp", "Soft", "Wild", "Calm", "Bold", "Fresh"
-            ]
+            # Clean genre name (remove technical suffixes for pack naming)
+            clean_genre = self._clean_genre_for_pack(genre)
             
-            elements = [
-                "Beats", "Vibes", "Waves", "Flows", "Dreams", "Nights", "Days", "Sounds",
-                "Echoes", "Rhythms", "Pulses", "Frequencies", "Signals", "Patterns", "Textures",
-                "Layers", "Dimensions", "Realms", "Zones", "Spaces", "Fields", "Energy",
-                "Motion", "Static", "Dynamics", "Essence", "Spirit", "Soul", "Mind", "Heart",
-                "Thunder", "Lightning", "Rain", "Fire", "Ice", "Wind", "Earth", "Sky"
-            ]
+            # Build clean name components
+            name_parts = []
             
-            styles = [
-                "Sessions", "Collection", "Pack", "Series", "Archive", "Vault", "Library",
-                "Chronicles", "Tales", "Stories", "Legends", "Myths", "Dreams", "Visions",
-                "Memories", "Moments", "Fragments", "Pieces", "Cuts", "Loops", "Cycles",
-                "Phases", "Stages", "Levels", "Grades", "Marks", "Signs", "Traces", "Prints"
-            ]
+            # Add genre if available
+            if clean_genre and clean_genre != 'unknown':
+                name_parts.append(clean_genre.title())
             
-            # Generate based on tempo vibes
-            if tempo < 80:
-                vibe_pool = ["Midnight", "Velvet", "Smooth", "Calm", "Deep", "Soft", "Zen", "Pure", "Mystic"]
-                element_pool = ["Dreams", "Nights", "Echoes", "Essence", "Soul", "Mind", "Rain", "Spirit"]
-            elif tempo < 100:
-                vibe_pool = ["Lunar", "Crystal", "Vapor", "Meta", "Raw", "Crisp", "Fresh", "Bright"]
-                element_pool = ["Vibes", "Waves", "Flows", "Frequencies", "Textures", "Layers", "Motion"]
-            elif tempo < 130:
-                vibe_pool = ["Electric", "Digital", "Hyper", "Sharp", "Bold", "Heavy", "Chrome", "Plasma"]
-                element_pool = ["Beats", "Rhythms", "Pulses", "Energy", "Thunder", "Lightning", "Fire"]
-            else:
-                vibe_pool = ["Cosmic", "Phoenix", "Storm", "Flux", "Nova", "Wild", "Prism", "Void"]
-                element_pool = ["Beats", "Energy", "Thunder", "Lightning", "Fire", "Dynamics", "Power"]
-            
-            # Random selection with some tempo influence
-            import random
-            random.seed(int(tempo * 100))  # Consistent but tempo-influenced randomness
-            
-            vibe = random.choice(vibe_pool)
-            element = random.choice(element_pool)
-            style = random.choice(styles)
-            
-            # Create the dope name
-            pack_name = f"{vibe}_{element}_{style}"
-            
-            # Add tempo for uniqueness and reference
+            # Add tempo if available 
             if tempo > 0:
-                pack_name += f"_{int(tempo)}"
+                name_parts.append(f"{int(tempo)}BPM")
             
-            # Add date for final uniqueness
+            # Add key and mode if available
+            if key and key != 'Unknown':
+                if mode == 'Major':
+                    name_parts.append(f"{key}Maj")
+                elif mode == 'Minor':
+                    name_parts.append(f"{key}Min")
+                else:
+                    name_parts.append(key)
+            
+            # Add date for uniqueness
             date_str = datetime.now().strftime("%m%d")
-            pack_name += f"_{date_str}"
+            name_parts.append(date_str)
             
-            return self.file_manager.create_safe_filename(pack_name, max_length=60)
+            # Join with underscores for clean naming
+            if name_parts:
+                pack_name = "_".join(name_parts)
+            else:
+                # Fallback if no meaningful data
+                pack_name = f"SamplePack_{date_str}"
+            
+            return self.file_manager.create_safe_filename(pack_name, max_length=50)
             
         except Exception as e:
             self.logger.error(f"Error generating pack name: {str(e)}")
-            # Dope fallback names
-            fallbacks = ["Fire_Beats_Collection", "Pure_Vibes_Pack", "Raw_Energy_Series", "Deep_Pulse_Archive"]
-            import random
-            base_name = random.choice(fallbacks)
-            return f"{base_name}_{datetime.now().strftime('%m%d')}"
+            # Simple fallback
+            return f"SamplePack_{datetime.now().strftime('%m%d')}"
     
-
+    def _clean_genre_for_pack(self, genre: str) -> str:
+        """Clean genre names for pack titles"""
+        if not genre or genre == 'Unknown':
+            return ''
+        
+        # Map complex genre names to clean pack names
+        genre_map = {
+            'dubstep-drop': 'Dubstep',
+            'trap-808': 'Trap', 
+            'tech-house': 'TechHouse',
+            'deep-house': 'DeepHouse',
+            'hip-hop-808': 'HipHop',
+            'dnb-break': 'DnB',
+            'lofi-groove': 'LoFi',
+            'funk-bass': 'Funk',
+            'lead-synth': 'Synth',
+            'sub-bass': 'Bass'
+        }
+        
+        return genre_map.get(genre.lower(), genre.title())
     
     def _create_clean_segment_name(self, segment_type: str, segment_number: int) -> str:
         """Create ultra-clean segment names without any timestamps"""
@@ -513,55 +501,56 @@ class SamplePackCreator:
             return 'misc'
     
     def _generate_clean_filename(self, original_filename: str, segment: Dict[str, Any], segment_index: int, analysis: Dict[str, Any]) -> str:
-        """Generate creative, dope filenames that sound fire"""
+        """Generate clean, professional filenames with enhanced genre detection"""
         try:
-            tempo = analysis.get('tempo', 120)
-            energy = segment.get('energy', 0.5)
+            # Use enhanced segment type from audio processor if available
+            segment_type = segment.get('segment_type', 'unknown')
             
-            # Dope sample name generators
-            prefixes = [
-                "cosmic", "lunar", "neon", "electric", "digital", "plasma", "chrome", "crystal",
-                "shadow", "velvet", "mystic", "vapor", "astral", "phoenix", "storm", "prism",
-                "flux", "hyper", "meta", "void", "nova", "zen", "pure", "raw", "deep", "dark",
-                "bright", "heavy", "smooth", "crisp", "sharp", "wild", "bold", "fresh"
-            ]
+            # Map detailed segment types to clean genre names
+            genre_map = {
+                'dubstep-drop': 'dubstep',
+                'trap-808': 'trap',
+                'tech-house': 'techhouse', 
+                'deep-house': 'deephouse',
+                'hip-hop-808': 'hiphop',
+                'dnb-break': 'dnb',
+                'lofi-groove': 'lofi',
+                'funk-bass': 'funk',
+                'lead-synth': 'lead',
+                'sub-bass': 'bass',
+                'percussion': 'perc',
+                'percussive': 'perc',
+                'melodic': 'melody',
+                'harmonic': 'harmony'
+            }
             
-            types = [
-                "wave", "pulse", "flow", "vibe", "echo", "rhythm", "freq", "signal", "texture",
-                "layer", "motion", "energy", "thunder", "fire", "ice", "wind", "beat", "loop"
-            ]
-            
-            # Choose style based on energy and tempo
-            if energy > 0.7 and tempo > 120:
-                prefix_pool = ["electric", "plasma", "storm", "thunder", "fire", "phoenix", "hyper", "wild"]
-                type_pool = ["thunder", "fire", "energy", "pulse", "beat", "rhythm"]
-            elif energy > 0.5:
-                prefix_pool = ["cosmic", "digital", "crystal", "prism", "bright", "sharp", "bold", "fresh"]
-                type_pool = ["wave", "flow", "vibe", "freq", "texture", "motion", "beat", "loop"]
+            # Get clean genre name
+            if segment_type in genre_map:
+                clean_genre = genre_map[segment_type]
             else:
-                prefix_pool = ["lunar", "velvet", "mystic", "vapor", "zen", "deep", "smooth", "soft"]
-                type_pool = ["echo", "flow", "vibe", "texture", "layer", "wave", "pulse", "loop"]
+                # Fallback to analysis genre
+                genre = analysis.get('genre', 'Unknown')
+                clean_genre = genre.replace(' ', '-').lower() if genre != 'Unknown' else 'loop'
             
-            # Generate consistent but varied names
-            import random
-            random.seed(int((tempo * energy * segment_index) * 1000))
-            
-            prefix = random.choice(prefix_pool)
-            type_name = random.choice(type_pool)
-            
-            # Create the dope filename
-            filename = f"{prefix}-{type_name}-{segment_index:02d}.wav"
+            # Generate appropriate suffix based on segment type
+            if segment_type in ['dubstep-drop', 'trap-808', 'hip-hop-808']:
+                # Use specific type for 808s and drops
+                type_suffix = segment_type.split('-')[1] if '-' in segment_type else 'loop'
+                filename = f"pale-strata-{clean_genre}-{type_suffix}{segment_index:02d}.wav"
+            elif segment_type in ['lead-synth', 'sub-bass']:
+                # Use descriptive naming for synths and bass
+                filename = f"pale-strata-{clean_genre}-{segment_index:02d}.wav"
+            else:
+                # Default loop naming
+                filename = f"pale-strata-{clean_genre}-loop{segment_index:02d}.wav"
             
             # Ensure safe filename
             return self.file_manager.create_safe_filename(filename, max_length=80)
             
         except Exception as e:
             self.logger.error(f"Error generating clean filename: {str(e)}")
-            # Dope fallback names
-            fallbacks = ["fire-beat", "pure-vibe", "raw-pulse", "deep-wave", "cosmic-flow"]
-            import random
-            base_name = random.choice(fallbacks)
-            return f"{base_name}-{segment_index:02d}.wav"
+            # Fallback to simple naming
+            return f"pale-strata-loop{segment_index:02d}.wav"
 
     def _export_segment_file(self, segment: Dict[str, Any], output_dir: Path, category: str) -> Optional[Dict[str, Any]]:
         """Export a single segment to file"""
